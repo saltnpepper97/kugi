@@ -1,0 +1,48 @@
+//! The syntax tree: every statement and value in a file, in order, with
+//! where each one was written.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use crate::source::Span;
+use crate::value::Value;
+
+/// A parsed file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Document {
+    pub entries: Vec<Entry>,
+}
+
+/// One top-level or block entry.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    Statement(Statement),
+    /// A comment that belongs to no statement.
+    Comment(Span),
+}
+
+/// A key and what it is set to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Statement {
+    pub key: Key,
+    pub value: Node,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Key {
+    pub name: String,
+    pub span: Span,
+}
+
+/// A value and the text it covers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub kind: NodeKind,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum NodeKind {
+    /// A value written as one token.
+    Scalar(Value),
+}

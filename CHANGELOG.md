@@ -43,3 +43,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   negative and may be over 100.
 - Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
   unless alpha is written.
+- Files parse into a syntax tree. A setting is a key, a space and its
+  value, and top-level settings go one per line. `+5` gets a hint that
+  numbers have no leading `+`.
