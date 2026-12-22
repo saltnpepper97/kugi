@@ -19,3 +19,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   text on the next line. Control characters other than tab can't be
   written directly in a string.
 - A `#` comment is a `syntax` error with a hint to use `//`.
+- Strings read the escapes `\"`, `\\`, `\n`, `\t` and `\u{…}`; raw
+  strings read none. A bad escape is a `bad-escape` error that points at
+  the escape, and `\u{0}` is refused so every string fits in C.
+- Only `true` and `false` are booleans. Any other unquoted word, such as
+  `no`, is a choice.
+- `"""` strings drop the closing line's indentation from every line.
+  Each line must start with exactly that indentation, so tabs and spaces
+  never mix, and blank lines become empty lines.
+- Integers are signed 64-bit and may be written in decimal, `0x`, `0o`
+  or `0b`, with single underscores between digits. Floats have digits on
+  both sides of the point. Malformed numbers are `syntax` errors, and
+  numbers that are too big are `out-of-range`.
+- Durations such as `1h30m` read as whole milliseconds, using the units
+  `d`, `h`, `m`, `s` and `ms` once each from largest to smallest. Sizes
+  such as `512KiB` read as whole bytes, with `B` to `TB` counting in
+  1000s and `KiB` to `TiB` in 1024s. Both fit a signed 64-bit count.
+- Unknown, missing, repeated and out-of-order units are `bad-unit` errors
+  that point at the unit. A unit that is only wrong in case, like `5M`,
+  gets a hint naming the right one.
+- Percents read as fractions, so `80.5%` is 0.805. They are never
+  negative and may be over 100.
+- Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
+  unless alpha is written.
