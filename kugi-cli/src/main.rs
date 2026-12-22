@@ -12,8 +12,7 @@ Usage: kugi <command> <file> [path]
 Commands:
   check <file>         Checks a file and its includes
   eval <file>          Prints the merged result as JSON
-  get <file> <path>    Prints one value, like lock-screen.timeout or
-                       'profile.\"gaming\".debounce'
+  get <file> <path>    Prints one value, like profile.gaming.debounce
 
 Exit codes are 0 for success, 1 for an invalid config and 2 for a usage
 or file error.";

@@ -175,33 +175,42 @@ fn json_strings_escape_what_json_needs() {
 
 fn get(text: &str, path: &str) -> Result<String, String> {
     let config = layered(&[text]).unwrap();
-    let path = crate::Path::parse(path).map_err(|error| error.message)?;
-    config.get(&path).map(|item| format!("{:?}", item.data)).map_err(|error| error.message)
+    let path = crate::Path::parse(path).map_err(|error| format!("{error}"))?;
+    config.get(&path).map(|item| format!("{:?}", item.data)).map_err(|error| format!("{error}"))
 }
 
-// Keys join with dots and labels go in quotes.
+// The tree says which parts are labels, so labels need quotes only when
+// they hold dots, spaces or quotes.
 #[test]
 fn paths_name_one_value() {
-    let text = "lock-screen { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nbind \"a.\\\"b\" close";
-    assert_eq!(get(text, "lock-screen.timeout"), Ok(String::from("Value(Duration(300000))")));
-    assert_eq!(get(text, "profile.\"gaming\".debounce"), Ok(String::from("Value(Duration(1000))")));
-    assert_eq!(get(text, "bind.\"a.\\\"b\""), Ok(String::from("Value(Choice(\"close\"))")));
+    let text = "lock-screen { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nbind \"Super+q\" close\nbind \"Super + Return\" { spawn \"foot\" }\noutput \"HDMI-A.1\" { scale 1.5 }";
+    for (path, value) in [
+        ("lock-screen.timeout", "Value(Duration(300000))"),
+        ("profile.gaming.debounce", "Value(Duration(1000))"),
+        ("profile.\"gaming\".debounce", "Value(Duration(1000))"),
+        ("bind.Super+q", "Value(Choice(\"close\"))"),
+        ("bind.\"Super + Return\".spawn", "Value(String(\"foot\"))"),
+        ("output.\"HDMI-A.1\".scale", "Value(Float(1.5))"),
+    ] {
+        assert_eq!(get(text, path), Ok(String::from(value)), "{path}");
+    }
     assert!(get(text, "lock-screen").unwrap().starts_with("Block"));
 }
 
 #[test]
 fn paths_that_name_nothing_say_why() {
-    let text = "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }";
+    let text = "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nprofile \"a b\" { debounce 2s }";
     for (path, message) in [
         ("lock.command", "lock.command is not set"),
-        ("profile.gaming", "profile is labeled, so write profile.\"gaming\""),
+        ("profile.work.debounce", "profile.work is not set\n  = profile has gaming, \"a b\""),
         ("lock.\"timeout\"", "lock is not labeled, so write lock.timeout"),
         ("lock.timeout.more", "lock.timeout is a value, so nothing is inside it"),
         ("\"gaming\"", "a path starts with a key, not the label \"gaming\""),
         ("lock..timeout", "lock..timeout has an empty part"),
         ("Lock", "Lock is not a key; keys are lowercase kebab-case"),
-        ("profile.\"gaming", "profile.\"gaming has a label without its closing \""),
-        ("profile.\"gaming\"x", "profile.\"gaming\"x needs a . after each label"),
+        ("profile.a b", "a b needs quotes around it\n  = quote a part with spaces, like bind.\"Super + q\""),
+        ("profile.\"gaming", "profile.\"gaming has a part without its closing \""),
+        ("profile.\"gaming\"x", "profile.\"gaming\"x needs a . after each quoted part"),
     ] {
         assert_eq!(get(text, path), Err(String::from(message)), "{path}");
     }

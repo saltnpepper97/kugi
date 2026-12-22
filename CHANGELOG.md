@@ -120,9 +120,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   by default, or colored with `Style::Ansi` for terminals. Markers line
   up after tabs and wide characters.
 - `Path` reads paths like `lock-screen.timeout` or
-  `profile."gaming".debounce`, and `Config::get` returns the value one
-  names. When a path names nothing, the error says why, such as
-  `profile is labeled, so write profile."gaming"`.
+  `profile.gaming.debounce`, and `Config::get` returns the value one
+  names. Labels need quotes only when they hold dots, spaces or quotes,
+  like `output."HDMI-A.1"`. When a path names nothing, the error says
+  why, and a missing label lists the labels that exist.
 - The `kugi` command, with `check`, `eval` and `get`:
   - `kugi check <file>` checks a file and its includes. It draws errors
     and warnings, in color on a terminal unless `NO_COLOR` is set.

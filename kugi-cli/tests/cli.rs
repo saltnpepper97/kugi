@@ -54,7 +54,8 @@ fn exit_codes_say_what_went_wrong() {
     assert_eq!(folder.kugi(&["check", "stasis.kugi"]).0, 0);
     assert_eq!(folder.kugi(&["check", "bad.kugi"]).0, 1);
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "nope"]).0, 1);
-    for args in [&["check", "gone.kugi"][..], &["check", "."], &["get", "stasis.kugi", "Bad"], &["frob"], &[]] {
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "Bad"]).0, 1);
+    for args in [&["check", "gone.kugi"][..], &["check", "."], &["get", "stasis.kugi", "lock..timeout"], &["frob"], &[]] {
         assert_eq!(folder.kugi(args).0, 2, "{args:?}");
     }
 }
@@ -87,7 +88,7 @@ fn eval_prints_the_merged_json() {
 fn get_prints_one_value() {
     let folder = stasis("get");
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "lock.command"]).1, "swaylock -f\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.\"gaming\".debounce"]).1, "1000\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.gaming.debounce"]).1, "1000\n");
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile"]).1, "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.gaming"]).2, "kugi: profile is labeled, so write profile.\"gaming\"\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.work"]).2, "kugi: profile.work is not set\n  = profile has gaming\n");
 }
