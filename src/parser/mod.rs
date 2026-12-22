@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 
 use crate::error::{Code, Error, Label};
 use crate::lexer::{Token, TokenKind, tokenize};
+use crate::limits::Limits;
 use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
@@ -34,9 +35,11 @@ pub struct Parsed {
 
 /// Parses one file into its syntax tree. The first error, in file order,
 /// stops the parse.
-pub fn parse(sources: &Sources, file: FileId) -> Result<Parsed, Error> {
+pub fn parse(sources: &Sources, file: FileId, limits: &Limits) -> Result<Parsed, Error> {
     let mut parser = Parser {
         sources,
+        limits,
+        depth: 0,
         file,
         text: sources.text(file),
         tokens: tokenize(sources, file)?,
@@ -53,6 +56,9 @@ pub fn parse(sources: &Sources, file: FileId) -> Result<Parsed, Error> {
 
 struct Parser<'a> {
     sources: &'a Sources,
+    limits: &'a Limits,
+    /// How many blocks and lists the parser is inside.
+    depth: usize,
     file: FileId,
     text: &'a str,
     tokens: Vec<Token>,
@@ -517,6 +523,26 @@ impl Parser<'_> {
         close: TokenKind,
         what: &str,
         mut part: impl FnMut(&mut Self, Part) -> Result<(), Error>,
+    ) -> Result<Span, Error> {
+        if self.depth == self.limits.nesting {
+            let open = self.tokens[self.at];
+            return Err(Error::new(
+                Code::Limit,
+                format!("blocks and lists nest more than {} levels deep", self.limits.nesting),
+                Label::new(open.span),
+            ));
+        }
+        self.depth += 1;
+        let span = self.container_entries(close, what, &mut part);
+        self.depth -= 1;
+        span
+    }
+
+    fn container_entries(
+        &mut self,
+        close: TokenKind,
+        what: &str,
+        part: &mut impl FnMut(&mut Self, Part) -> Result<(), Error>,
     ) -> Result<Span, Error> {
         let open = self.bump();
         let closer = if close == TokenKind::RightBrace { "}" } else { "]" };

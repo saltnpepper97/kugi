@@ -6,6 +6,7 @@ extern crate alloc;
 
 mod error;
 mod lexer;
+mod limits;
 mod parser;
 mod source;
 mod text;
@@ -13,6 +14,7 @@ mod value;
 
 pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
+pub use limits::Limits;
 pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};
 pub use value::{Color, Value};

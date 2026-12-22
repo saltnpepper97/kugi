@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::syntax::{DirectiveKind, Document, Element, Entry, NodeKind};
-use crate::{Code, Error, Position, Sources, parse};
+use crate::{Code, Error, Limits, Position, Sources, parse};
 
 /// The version line the helpers write above each test's text. Lines in
 /// expected positions count from the text given, not from this line.
@@ -22,14 +22,14 @@ fn parse_err(text: &str) -> (Error, Position) {
 fn parse_exact_ok(text: &str) -> Document {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
-    parse(&sources, file).unwrap().document
+    parse(&sources, file, &Limits::default()).unwrap().document
 }
 
 /// The codes and positions of the warnings in `text`, which must parse.
 fn warnings(text: &str) -> Vec<(Code, Position)> {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", format!("{VERSION_LINE}{text}"));
-    let parsed = parse(&sources, file).unwrap();
+    let parsed = parse(&sources, file, &Limits::default()).unwrap();
     parsed
         .warnings
         .iter()
@@ -44,7 +44,7 @@ fn warnings(text: &str) -> Vec<(Code, Position)> {
 fn parse_exact_err(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
-    let error = parse(&sources, file).expect_err(text);
+    let error = parse(&sources, file, &Limits::default()).expect_err(text);
     let at = sources.position(error.primary.span);
     (error, at)
 }
@@ -435,4 +435,28 @@ fn errors_are_reported_in_file_order() {
     assert_errors(Code::DuplicateKey, &[("dpms { }\ndpms {\n  timeout 5M\n}", 2, 1)]);
     let (error, at) = parse_exact_err("dpms {\n  timeout 5M\n}");
     assert_eq!((error.code, at), (Code::BadVersion, Position { line: 1, column: 1 }));
+}
+
+#[test]
+fn blocks_and_lists_nest_up_to_the_limit() {
+    let nested = |depth: usize| format!("a {}{}", "[".repeat(depth), "]".repeat(depth));
+    parse_ok(&nested(64));
+    assert_errors(Code::Limit, &[(&nested(65), 1, 67)]);
+    assert_errors(Code::Limit, &[(&format!("a {}1{}", "{ b ".repeat(65), " }".repeat(65)), 1, 259)]);
+}
+
+// The limit protects programs reading untrusted files: deep input stops
+// with an error instead of overflowing the stack.
+#[test]
+fn deep_input_stops_at_the_limit() {
+    let (error, _) = parse_err(&format!("a {}", "[".repeat(1_000_000)));
+    assert_eq!(error.code, Code::Limit);
+}
+
+#[test]
+fn apps_can_change_the_nesting_limit() {
+    let mut sources = Sources::new();
+    let file = sources.add("test.kugi", format!("{VERSION_LINE}a [[1]]"));
+    let limits = Limits { nesting: 1, ..Limits::default() };
+    assert_eq!(parse(&sources, file, &limits).unwrap_err().code, Code::Limit);
 }

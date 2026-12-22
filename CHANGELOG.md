@@ -75,3 +75,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   errors, so switched-off config can always be switched back on.
 - When a file has more than one error, the first one in the file is
   reported.
+- Blocks and lists nest at most 64 levels deep by default, so deep input
+  stops with a `limit` error instead of exhausting the stack. Apps can
+  change this and the other limits through `Limits`.
