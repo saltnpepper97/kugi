@@ -215,8 +215,17 @@ fn unit_mistakes_are_bad_unit_errors() {
 fn malformed_durations_and_sizes_are_syntax_errors() {
     assert_errors(
         Code::Syntax,
-        &[("1.5h", 1), ("1.5GB", 1), ("-5m", 1), ("-2GB", 1), ("1h05m", 1), ("0X1F", 1)],
+        &[("1.5h", 1), ("1.5GB", 1), ("-5m", 1), ("-2GB", 1), ("05m", 1), ("0X1F", 1)],
     );
+}
+
+// Later parts may be zero-padded like a clock; the first part follows the
+// usual no-leading-zero rule.
+#[test]
+fn later_duration_parts_may_be_zero_padded() {
+    for (text, ms) in [("1h05m", 3_900_000), ("2m03s", 123_000), ("1h00m", 3_600_000), ("1s005ms", 1_005)] {
+        assert_eq!(value(text), Ok(Value::Duration(ms)), "{text}");
+    }
 }
 
 // Durations and sizes fit a signed 64-bit count, so C and Go can hold them.

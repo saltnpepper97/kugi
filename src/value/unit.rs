@@ -73,7 +73,8 @@ fn duration(parts: Parts<'_>, token: &str, span: Span) -> Result<Value, Error> {
     let mut total = 0u64;
     let mut previous: Option<usize> = None;
     for part in parts {
-        let count = decimal(part.digits, token, span)?;
+        let digits = if previous.is_some() { unpad(part.digits) } else { part.digits };
+        let count = decimal(digits, token, span)?;
         if part.unit.is_empty() {
             return Err(bad_unit(part.digits_span(span), format!("{} has no unit", part.digits))
                 .with_hint(DURATION_HINT));
@@ -98,6 +99,19 @@ fn duration(parts: Parts<'_>, token: &str, span: Span) -> Result<Value, Error> {
             .ok_or_else(|| too_large(token, span, "milliseconds"))?;
     }
     Ok(Value::Duration(total))
+}
+
+/// Drops the zero padding a later duration part may have, like the 05 in
+/// 1h05m. Anything else is left for the digit check to judge.
+fn unpad(digits: &str) -> &str {
+    let trimmed = digits.trim_start_matches('0');
+    if trimmed.is_empty() {
+        &digits[digits.len().saturating_sub(1)..]
+    } else if trimmed.starts_with(|c: char| c.is_ascii_digit()) {
+        trimmed
+    } else {
+        digits
+    }
 }
 
 fn size(mut parts: Parts<'_>, token: &str, span: Span) -> Result<Value, Error> {
