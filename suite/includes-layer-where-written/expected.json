@@ -1,0 +1,20 @@
+{
+  "debounce": 5000,
+  "lock": {
+    "timeout": 300000,
+    "command": "swaylock"
+  },
+  "profile": {
+    "gaming": {
+      "debounce": 1000,
+      "inhibit": true
+    },
+    "work": {
+      "debounce": 9000
+    }
+  },
+  "apps": [
+    "mpv",
+    "zoom"
+  ]
+}

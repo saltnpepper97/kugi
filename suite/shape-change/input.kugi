@@ -1,0 +1,3 @@
+:: version 1
+:: include "defaults.kugi"
+lock "swaylock"

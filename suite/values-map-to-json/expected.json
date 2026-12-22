@@ -1,0 +1,17 @@
+{
+  "name": "Stasis",
+  "raw": "C:\\path",
+  "mode": "close",
+  "count": 42,
+  "negative": -7,
+  "hex": 255,
+  "ratio": 1.5,
+  "enabled": true,
+  "timeout": 5400000,
+  "short": 250,
+  "cache": 2048,
+  "disk": 1000000000,
+  "volume": 0.8,
+  "active": "#88c0d0ff",
+  "faded": "#88c0d080"
+}

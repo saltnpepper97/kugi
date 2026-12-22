@@ -1,0 +1,11 @@
+:: version 1
+debounce 5s
+-- debounce 9s
+-- suspend {
+  timeout 30m
+}
+apps [
+  "mpv"
+  -- "vlc"
+]
+-- :: include "gone.kugi"

@@ -1,0 +1,3 @@
+:: version 1
+profile "gaming" { inhibit true }
+profile "work" { debounce 9s }
