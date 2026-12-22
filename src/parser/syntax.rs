@@ -24,6 +24,8 @@ pub enum Entry {
 /// A key, its label if it has one, and what it is set to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Statement {
+    /// The `--` when the statement is switched off.
+    pub off: Option<Span>,
     pub key: Key,
     pub label: Option<Label>,
     /// The `+` when the statement adds to a list instead of setting it.
@@ -65,7 +67,15 @@ pub enum NodeKind {
 /// One element of a list.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Element {
-    Value(Node),
+    Item(Item),
     /// A comment that belongs to no value.
     Comment(Span),
+}
+
+/// A value in a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    /// The `--` when the item is switched off.
+    pub off: Option<Span>,
+    pub value: Node,
 }

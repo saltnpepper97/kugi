@@ -53,3 +53,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Lists hold values separated by commas or new lines, like blocks.
   `key + [...]` adds to a list, and `+` followed by anything but a list
   is an `append-not-list` error.
+- `-- ` at the start of a line switches off the setting, block or list
+  item after it, which must end its line. Switching off a block's
+  opening line switches off the whole block.

@@ -14,7 +14,9 @@ use crate::lexer::{Token, TokenKind, tokenize};
 use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
-use syntax::{Document, Element, Entry, Key, Label as EntryLabel, Node, NodeKind, Statement};
+use syntax::{
+    Document, Element, Entry, Item, Key, Label as EntryLabel, Node, NodeKind, Statement,
+};
 
 /// Parses one file into its syntax tree.
 pub fn parse(sources: &Sources, file: FileId) -> Result<Document, Error> {
@@ -57,6 +59,16 @@ impl Parser<'_> {
 
     /// A key, then an optional label and a value, or `+` and a list.
     fn statement(&mut self) -> Result<Statement, Error> {
+        let off = self.off()?;
+        let mut statement = self.live_statement()?;
+        statement.off = off;
+        if off.is_some() {
+            self.check_off_ends_line()?;
+        }
+        Ok(statement)
+    }
+
+    fn live_statement(&mut self) -> Result<Statement, Error> {
         let token = self.expect_key()?;
         let key = Key {
             name: String::from(self.text_of(token)),
@@ -66,6 +78,7 @@ impl Parser<'_> {
             self.check_space(&key, key.span, plus)?;
             let value = self.appended_list(&key, plus)?;
             return Ok(Statement {
+                off: None,
                 key,
                 label: None,
                 append: Some(plus.span),
@@ -76,6 +89,7 @@ impl Parser<'_> {
         let before_value = label.as_ref().map_or(key.span, |label| label.span);
         let value = self.value_after(&key, before_value)?;
         Ok(Statement {
+            off: None,
             key,
             label,
             append: None,
@@ -223,7 +237,14 @@ impl Parser<'_> {
         let span = self.container(TokenKind::RightBracket, "list", |parser, comment| {
             match comment {
                 Some(span) => elements.push(Element::Comment(span)),
-                None => elements.push(Element::Value(parser.value()?)),
+                None => {
+                    let off = parser.off()?;
+                    let value = parser.value()?;
+                    if off.is_some() {
+                        parser.check_off_ends_line()?;
+                    }
+                    elements.push(Element::Item(Item { off, value }));
+                }
             }
             Ok(())
         })?;
@@ -276,6 +297,38 @@ impl Parser<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// A `--` mark, which must start its line and have a space after it.
+    fn off(&mut self) -> Result<Option<Span>, Error> {
+        let Some(mark) = self.peek().filter(|token| token.kind == TokenKind::Off) else {
+            return Ok(None);
+        };
+        let starts_line = self.at == 0 || self.tokens[self.at - 1].kind == TokenKind::Newline;
+        if !starts_line {
+            return Err(syntax(mark.span, String::from("-- must start its line"))
+                .with_hint("put what you switch off on a line of its own"));
+        }
+        if self.peek_at(1).is_some_and(|next| next.span.start == mark.span.end) {
+            return Err(syntax(mark.span, String::from("-- needs a space after it")));
+        }
+        self.at += 1;
+        Ok(Some(mark.span))
+    }
+
+    /// What `--` switches off must end its line. One comma or comment may
+    /// follow it.
+    fn check_off_ends_line(&self) -> Result<(), Error> {
+        let mut ahead = 0;
+        if self.peek().is_some_and(|token| token.kind == TokenKind::Comma) {
+            ahead = 1;
+        }
+        match self.peek_at(ahead) {
+            None => Ok(()),
+            Some(token) if matches!(token.kind, TokenKind::Newline | TokenKind::Comment) => Ok(()),
+            Some(token) => Err(syntax(token.span, String::from("switched-off config must end its line"))
+                .with_hint("move what follows to the next line")),
         }
     }
 

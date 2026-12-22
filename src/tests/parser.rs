@@ -34,7 +34,11 @@ fn shape(entries: &[Entry]) -> String {
     let mut out = Vec::new();
     for entry in entries {
         let Entry::Statement(statement) = entry else { continue };
-        let mut text = statement.key.name.clone();
+        let mut text = String::new();
+        if statement.off.is_some() {
+            text += "-- ";
+        }
+        text += &statement.key.name;
         if let Some(label) = &statement.label {
             text += &format!(" {:?}", label.text);
         }
@@ -55,7 +59,10 @@ fn node(kind: &NodeKind) -> String {
             let values: Vec<String> = elements
                 .iter()
                 .filter_map(|element| match element {
-                    Element::Value(value) => Some(node(&value.kind)),
+                    Element::Item(item) => {
+                        let off = if item.off.is_some() { "-- " } else { "" };
+                        Some(format!("{off}{}", node(&item.value.kind)))
+                    }
                     Element::Comment(_) => None,
                 })
                 .collect();
@@ -161,6 +168,31 @@ fn malformed_lists_are_syntax_errors() {
             ("apps [1, 2", 1, 6),     // not closed
             ("apps [+5]", 1, 7),      // leading +
             ("apps [a 1]", 1, 9),     // a setting is not a value
+        ],
+    );
+}
+
+// The spec's own example: an alternative value beside the live one, and
+// a whole block switched off from its opening line.
+#[test]
+fn double_dash_switches_off_settings_blocks_and_items() {
+    let text = "dpms {\n  timeout 6m\n  -- timeout 10m // later\n}\n\n-- suspend {\n  timeout 30m\n}\napps [\n  \"mpv\",\n  -- \"vlc\",\n]";
+    assert_eq!(
+        parse_shape(text),
+        r#"dpms {timeout Duration(360000); -- timeout Duration(600000)}; -- suspend {timeout Duration(1800000)}; apps [String("mpv"), -- String("vlc")]"#,
+    );
+}
+
+#[test]
+fn double_dash_must_own_its_line() {
+    assert_errors(
+        Code::Syntax,
+        &[
+            ("a { -- b 1 }", 1, 5),          // not first on its line
+            ("apps [1, -- 2]", 1, 10),       // not first on its line
+            ("--timeout 5m", 1, 1),          // no space after it
+            ("a {\n  -- b 1, c 2\n}", 2, 11), // does not end its line
+            ("-- a { b 1 } c", 1, 14),       // does not end its line
         ],
     );
 }
