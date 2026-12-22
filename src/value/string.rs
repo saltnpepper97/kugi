@@ -13,6 +13,45 @@ pub(super) fn basic(token: &str, span: Span) -> Result<String, Error> {
     unescape(&token[1..token.len() - 1], span.file, span.start + 1)
 }
 
+/// The text of a `"""` token. The closing line's indentation is removed
+/// from every line, and each line must start with exactly that
+/// indentation. Lines with only spaces and tabs become empty. Escapes are
+/// read after the indentation is gone.
+pub(super) fn multiline(token: &str, span: Span) -> Result<String, Error> {
+    // The lexer ends the token at a closing line made of indentation and
+    // """, after an opening line that ends in a newline.
+    let body_start = token.find('\n').expect("opening line ends in a newline") + 1;
+    let closing_start = token.rfind('\n').expect("closing line starts a line") + 1;
+    let indent = &token[closing_start..token.len() - 3];
+    if body_start == closing_start {
+        return Ok(String::new());
+    }
+
+    let mut out = String::new();
+    let mut line_start = body_start;
+    for (index, line) in token[body_start..closing_start - 1].split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let offset = span.start + line_start;
+        line_start += line.len() + 1;
+        if line.chars().all(|c| c == ' ' || c == '\t') {
+            continue;
+        }
+        let Some(text) = line.strip_prefix(indent) else {
+            let width = line.len() - line.trim_start_matches([' ', '\t']).len();
+            return Err(Error::new(
+                Code::Syntax,
+                "line is indented less than the closing \"\"\"",
+                Label::new(Span::new(span.file, offset, offset + width.max(1))),
+            )
+            .with_hint("start each line with the same spaces or tabs as the closing \"\"\""));
+        };
+        out.push_str(&unescape(text, span.file, offset + indent.len())?);
+    }
+    Ok(out)
+}
+
 /// The text of a `'…'` token, which has no escapes.
 pub(super) fn raw(token: &str) -> &str {
     &token[1..token.len() - 1]

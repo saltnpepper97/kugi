@@ -37,6 +37,7 @@ pub(crate) fn read(sources: &Sources, token: Token) -> Result<Value, Error> {
             _ => Value::Choice(text.into()),
         }),
         TokenKind::String => string::basic(text, span).map(Value::String),
+        TokenKind::MultilineString => string::multiline(text, span).map(Value::String),
         TokenKind::RawString => Ok(Value::String(string::raw(text).into())),
         _ => Err(Error::new(
             Code::Syntax,

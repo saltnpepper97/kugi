@@ -67,3 +67,36 @@ fn bad_escapes_point_at_the_escape() {
         ],
     );
 }
+
+/// Wraps `body` lines in a """ string closed at `indent`.
+fn multiline(body: &str, indent: &str) -> String {
+    alloc::format!("\"\"\"\n{body}\n{indent}\"\"\"")
+}
+
+#[test]
+fn multiline_strings_remove_the_closing_indentation() {
+    let text = multiline("  Locking soon.\n    Move the mouse to stay.", "  ");
+    assert_eq!(value(&text), Ok(string("Locking soon.\n  Move the mouse to stay.")));
+    assert_eq!(value("\"\"\"\n\"\"\""), Ok(string("")));
+    assert_eq!(value(&multiline("\tTabbed \\u{1F98E}", "\t")), Ok(string("Tabbed 🦎")));
+}
+
+// Editors strip trailing spaces, so blank lines never need indentation.
+#[test]
+fn multiline_blank_lines_become_empty() {
+    let text = multiline("  one\n\n \n  two", "  ");
+    assert_eq!(value(&text), Ok(string("one\n\n\ntwo")));
+}
+
+// Nothing is guessed: a tab never stands in for spaces.
+#[test]
+fn multiline_lines_must_match_the_closing_indentation() {
+    for (body, indent) in [("  one\n two", "  "), ("\tone\n  two", "\t"), ("  one\n\ttwo", "  ")] {
+        let (error, at) = value(&multiline(body, indent)).expect_err(body);
+        assert_eq!(error.code, Code::Syntax, "{body:?}");
+        assert_eq!(at, Position { line: 3, column: 1 }, "{body:?}");
+    }
+    let (error, at) = value(&multiline("  ok\n  bad \\q", "  ")).unwrap_err();
+    assert_eq!(error.code, Code::BadEscape);
+    assert_eq!(at, Position { line: 3, column: 7 });
+}

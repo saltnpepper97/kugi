@@ -24,3 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the escape, and `\u{0}` is refused so every string fits in C.
 - Only `true` and `false` are booleans. Any other unquoted word, such as
   `no`, is a choice.
+- `"""` strings drop the closing line's indentation from every line.
+  Each line must start with exactly that indentation, so tabs and spaces
+  never mix, and blank lines become empty lines.
