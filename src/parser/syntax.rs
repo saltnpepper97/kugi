@@ -26,6 +26,8 @@ pub enum Entry {
 pub struct Statement {
     pub key: Key,
     pub label: Option<Label>,
+    /// The `+` when the statement adds to a list instead of setting it.
+    pub append: Option<Span>,
     pub value: Node,
 }
 
@@ -56,4 +58,14 @@ pub enum NodeKind {
     Scalar(Value),
     /// `{ … }` and its entries, in the order they were written.
     Block(Vec<Entry>),
+    /// `[ … ]` and its elements, in the order they were written.
+    List(Vec<Element>),
+}
+
+/// One element of a list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Element {
+    Value(Node),
+    /// A comment that belongs to no value.
+    Comment(Span),
 }

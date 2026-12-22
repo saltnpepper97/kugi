@@ -14,7 +14,7 @@ use crate::lexer::{Token, TokenKind, tokenize};
 use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
-use syntax::{Document, Entry, Key, Label as EntryLabel, Node, NodeKind, Statement};
+use syntax::{Document, Element, Entry, Key, Label as EntryLabel, Node, NodeKind, Statement};
 
 /// Parses one file into its syntax tree.
 pub fn parse(sources: &Sources, file: FileId) -> Result<Document, Error> {
@@ -55,17 +55,32 @@ impl Parser<'_> {
         Ok(Document { entries })
     }
 
-    /// A key, an optional label, then a value.
+    /// A key, then an optional label and a value, or `+` and a list.
     fn statement(&mut self) -> Result<Statement, Error> {
         let token = self.expect_key()?;
         let key = Key {
             name: String::from(self.text_of(token)),
             span: token.span,
         };
+        if let Some(plus) = self.append_sign() {
+            self.check_space(&key, key.span, plus)?;
+            let value = self.appended_list(&key, plus)?;
+            return Ok(Statement {
+                key,
+                label: None,
+                append: Some(plus.span),
+                value,
+            });
+        }
         let label = self.label(&key)?;
         let before_value = label.as_ref().map_or(key.span, |label| label.span);
-        let value = self.value(&key, before_value)?;
-        Ok(Statement { key, label, value })
+        let value = self.value_after(&key, before_value)?;
+        Ok(Statement {
+            key,
+            label,
+            append: None,
+            value,
+        })
     }
 
     fn expect_key(&mut self) -> Result<Token, Error> {
@@ -100,8 +115,35 @@ impl Parser<'_> {
         }))
     }
 
+    /// A `+` that appends. A `+` touching a number is a sign instead, which
+    /// numbers can't have.
+    fn append_sign(&self) -> Option<Token> {
+        let plus = self.peek().filter(|token| token.kind == TokenKind::Plus)?;
+        let signs_a_number = self.peek_at(1).is_some_and(|next| {
+            next.kind == TokenKind::Number && next.span.start == plus.span.end
+        });
+        (!signs_a_number).then_some(plus)
+    }
+
+    /// The list after `+`. Anything else is `append-not-list`.
+    fn appended_list(&mut self, key: &Key, plus: Token) -> Result<Node, Error> {
+        self.at += 1;
+        match self.peek() {
+            Some(token) if token.kind == TokenKind::LeftBracket => self.list(),
+            found => {
+                let span = found.map_or(plus.span, |token| token.span);
+                Err(Error::new(
+                    Code::AppendNotList,
+                    format!("{} + needs a list to add", key.name),
+                    Label::new(span),
+                )
+                .with_hint(format!("write {} + [\"item\"]", key.name)))
+            }
+        }
+    }
+
     /// The value after `before`, which ends the key or its label.
-    fn value(&mut self, key: &Key, before: Span) -> Result<Node, Error> {
+    fn value_after(&mut self, key: &Key, before: Span) -> Result<Node, Error> {
         let Some(token) = self.peek() else {
             return Err(self.missing_value(key));
         };
@@ -117,20 +159,27 @@ impl Parser<'_> {
             return Err(self.missing_value(key));
         }
         self.check_space(key, before, token)?;
-        match token.kind {
-            TokenKind::LeftBrace => self.block(),
-            kind if starts_value(kind) => {
-                self.at += 1;
+        self.value()
+    }
+
+    /// A value: one token, a block or a list.
+    fn value(&mut self) -> Result<Node, Error> {
+        let found = self.peek();
+        match found.map(|token| token.kind) {
+            Some(TokenKind::LeftBrace) => self.block(),
+            Some(TokenKind::LeftBracket) => self.list(),
+            Some(kind) if starts_value(kind) => {
+                let token = self.bump();
                 Ok(Node {
                     kind: NodeKind::Scalar(value::read(self.sources, token)?),
                     span: token.span,
                 })
             }
-            TokenKind::Plus if self.peek_at(1).is_some_and(|next| next.kind == TokenKind::Number) => {
-                Err(syntax(token.span, String::from("numbers have no leading +"))
+            Some(TokenKind::Plus) if self.append_sign().is_none() => {
+                Err(syntax(self.tokens[self.at].span, String::from("numbers have no leading +"))
                     .with_hint("write 5, not +5"))
             }
-            _ => Err(self.unexpected(Some(token), "expected a value")),
+            _ => Err(self.unexpected(found, "expected a value")),
         }
     }
 
@@ -153,53 +202,80 @@ impl Parser<'_> {
     /// `{`, then statements separated by commas or new lines, then `}`.
     /// One trailing comma is allowed.
     fn block(&mut self) -> Result<Node, Error> {
-        let open = self.bump();
         let mut entries = Vec::new();
+        let span = self.container(TokenKind::RightBrace, "block", |parser, comment| {
+            match comment {
+                Some(span) => entries.push(Entry::Comment(span)),
+                None => entries.push(Entry::Statement(parser.statement()?)),
+            }
+            Ok(())
+        })?;
+        Ok(Node {
+            kind: NodeKind::Block(entries),
+            span,
+        })
+    }
+
+    /// `[`, then values separated by commas or new lines, then `]`. One
+    /// trailing comma is allowed.
+    fn list(&mut self) -> Result<Node, Error> {
+        let mut elements = Vec::new();
+        let span = self.container(TokenKind::RightBracket, "list", |parser, comment| {
+            match comment {
+                Some(span) => elements.push(Element::Comment(span)),
+                None => elements.push(Element::Value(parser.value()?)),
+            }
+            Ok(())
+        })?;
+        Ok(Node {
+            kind: NodeKind::List(elements),
+            span,
+        })
+    }
+
+    /// Reads a bracketed container up to `close`. For each comment it calls
+    /// `entry` with the comment's span, and for each entry with `None` so
+    /// the caller reads it. Returns the span from opening to closing
+    /// bracket.
+    fn container(
+        &mut self,
+        close: TokenKind,
+        what: &str,
+        mut entry: impl FnMut(&mut Self, Option<Span>) -> Result<(), Error>,
+    ) -> Result<Span, Error> {
+        let open = self.bump();
+        let closer = if close == TokenKind::RightBrace { "}" } else { "]" };
+        let not_closed = || {
+            syntax(open.span, format!("{what} is not closed")).with_hint(format!("close it with {closer}"))
+        };
         loop {
             let Some(token) = self.peek() else {
-                return Err(syntax(open.span, String::from("block is not closed"))
-                    .with_hint("close it with }"));
+                return Err(not_closed());
             };
             match token.kind {
                 TokenKind::Newline => self.at += 1,
                 TokenKind::Comment => {
-                    entries.push(Entry::Comment(token.span));
                     self.at += 1;
+                    entry(self, Some(token.span))?;
                 }
-                TokenKind::RightBrace => {
+                kind if kind == close => {
                     self.at += 1;
-                    return Ok(Node {
-                        kind: NodeKind::Block(entries),
-                        span: Span::new(self.file, open.span.start, token.span.end),
-                    });
+                    return Ok(Span::new(self.file, open.span.start, token.span.end));
                 }
                 _ => {
-                    entries.push(Entry::Statement(self.statement()?));
-                    self.after_entry(open)?;
+                    entry(self, None)?;
+                    match self.peek() {
+                        Some(token) if token.kind == TokenKind::Comma => self.at += 1,
+                        Some(token)
+                            if matches!(token.kind, TokenKind::Newline | TokenKind::Comment)
+                                || token.kind == close => {}
+                        None => return Err(not_closed()),
+                        found => {
+                            return Err(self.unexpected(found, "expected a comma or the end of the line"));
+                        }
+                    }
                 }
             }
-        }
-    }
-
-    /// After an entry in a block: a comma, the end of the line, or the
-    /// closing bracket.
-    fn after_entry(&mut self, open: Token) -> Result<(), Error> {
-        match self.peek() {
-            Some(token) if token.kind == TokenKind::Comma => {
-                self.at += 1;
-                Ok(())
-            }
-            Some(token)
-                if matches!(
-                    token.kind,
-                    TokenKind::Newline | TokenKind::Comment | TokenKind::RightBrace
-                ) =>
-            {
-                Ok(())
-            }
-            None => Err(syntax(open.span, String::from("block is not closed"))
-                .with_hint("close it with }")),
-            found => Err(self.unexpected(found, "expected a comma or the end of the line")),
         }
     }
 

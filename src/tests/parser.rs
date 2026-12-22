@@ -2,7 +2,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::syntax::{Document, Entry, NodeKind};
+use crate::syntax::{Document, Element, Entry, NodeKind};
 use crate::{Code, Error, Position, Sources, parse};
 
 fn parse_ok(text: &str) -> Document {
@@ -38,6 +38,9 @@ fn shape(entries: &[Entry]) -> String {
         if let Some(label) = &statement.label {
             text += &format!(" {:?}", label.text);
         }
+        if statement.append.is_some() {
+            text += " +";
+        }
         text += &format!(" {}", node(&statement.value.kind));
         out.push(text);
     }
@@ -48,6 +51,16 @@ fn node(kind: &NodeKind) -> String {
     match kind {
         NodeKind::Scalar(value) => format!("{value:?}"),
         NodeKind::Block(entries) => format!("{{{}}}", shape(entries)),
+        NodeKind::List(elements) => {
+            let values: Vec<String> = elements
+                .iter()
+                .filter_map(|element| match element {
+                    Element::Value(value) => Some(node(&value.kind)),
+                    Element::Comment(_) => None,
+                })
+                .collect();
+            format!("[{}]", values.join(", "))
+        }
     }
 }
 
@@ -111,6 +124,43 @@ fn malformed_blocks_are_syntax_errors() {
             ("a {\n  b 1\n", 1, 3),   // not closed at the end of the file
             ("bind \"x\"close", 1, 6), // no space after the label
             ("a { b }", 1, 5),         // b has no value
+        ],
+    );
+}
+
+#[test]
+fn lists_hold_values_on_one_line_or_many() {
+    let one_line = parse_shape("apps [\"mpv\", 'vlc', [1, 2.5], { a 1 },]");
+    let many = parse_shape("apps [\n  \"mpv\" // player\n  'vlc'\n  [1, 2.5]\n  { a 1 }\n]");
+    assert_eq!(
+        one_line,
+        r#"apps [String("mpv"), String("vlc"), [Integer(1), Float(2.5)], {a Integer(1)}]"#,
+    );
+    assert_eq!(one_line, many);
+    assert_eq!(parse_shape("apps []"), "apps []");
+}
+
+#[test]
+fn plus_and_a_list_appends() {
+    assert_eq!(parse_shape("apps + [\"zoom\"]"), r#"apps + [String("zoom")]"#);
+    assert_eq!(parse_shape("apps+[\"zoom\"]"), r#"apps + [String("zoom")]"#);
+}
+
+#[test]
+fn plus_without_a_list_is_append_not_list() {
+    assert_errors(Code::AppendNotList, &[("apps + \"zoom\"", 1, 8), ("apps + 5", 1, 8), ("apps +", 1, 6)]);
+}
+
+#[test]
+fn malformed_lists_are_syntax_errors() {
+    assert_errors(
+        Code::Syntax,
+        &[
+            ("apps [1 2]", 1, 9),     // no separator
+            ("apps [1,, 2]", 1, 9),   // two commas
+            ("apps [1, 2", 1, 6),     // not closed
+            ("apps [+5]", 1, 7),      // leading +
+            ("apps [a 1]", 1, 9),     // a setting is not a value
         ],
     );
 }

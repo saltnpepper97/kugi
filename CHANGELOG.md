@@ -50,3 +50,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   trailing comma allowed, and mean the same on one line or many. A
   quoted string after a key is a label when a value follows it on the
   same line, as in `profile "gaming" { … }`.
+- Lists hold values separated by commas or new lines, like blocks.
+  `key + [...]` adds to a list, and `+` followed by anything but a list
+  is an `append-not-list` error.
