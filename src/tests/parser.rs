@@ -435,6 +435,12 @@ fn errors_are_reported_in_file_order() {
     assert_errors(Code::DuplicateKey, &[("dpms { }\ndpms {\n  timeout 5M\n}", 2, 1)]);
     let (error, at) = parse_exact_err("dpms {\n  timeout 5M\n}");
     assert_eq!((error.code, at), (Code::BadVersion, Position { line: 1, column: 1 }));
+
+    // A stray character later in the file doesn't jump the queue, and
+    // one earlier in the file is still reported first.
+    assert_errors(Code::Syntax, &[("debounce\nlater @", 1, 1), ("a @\ndebounce", 1, 3)]);
+    assert_errors(Code::DuplicateKey, &[("a 1\na 2\nb \"\\q\"", 2, 1)]);
+    assert_errors(Code::BadEscape, &[("a \"\\q\"\na 1\na 2", 1, 4)]);
 }
 
 #[test]

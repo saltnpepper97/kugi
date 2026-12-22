@@ -11,7 +11,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::error::{Code, Error, Label};
-use crate::lexer::{Token, TokenKind, tokenize};
+use core::cell::Cell;
+
+use crate::lexer::{Token, TokenKind, tokenize_until_error};
 use crate::limits::Limits;
 use crate::source::{FileId, Sources, Span};
 use crate::value;
@@ -36,18 +38,26 @@ pub struct Parsed {
 /// Parses one file into its syntax tree. The first error, in file order,
 /// stops the parse.
 pub fn parse(sources: &Sources, file: FileId, limits: &Limits) -> Result<Parsed, Error> {
+    let (tokens, lex_error) = tokenize_until_error(sources, file);
     let mut parser = Parser {
         sources,
         limits,
         depth: 0,
         file,
         text: sources.text(file),
-        tokens: tokenize(sources, file)?,
+        tokens,
+        ran_out: Cell::new(false),
         at: 0,
         inside_off: false,
         warnings: Vec::new(),
     };
-    let document = parser.document()?;
+    let result = parser.document();
+    // Tokens stop at a lexer error. Reaching that point means the lexer's
+    // problem is the next one in the file, so it is the one reported.
+    if let Some(error) = lex_error.filter(|_| parser.ran_out.get()) {
+        return Err(error);
+    }
+    let document = result?;
     Ok(Parsed {
         document,
         warnings: parser.warnings,
@@ -62,6 +72,8 @@ struct Parser<'a> {
     file: FileId,
     text: &'a str,
     tokens: Vec<Token>,
+    /// Whether the parser looked past the last token.
+    ran_out: Cell<bool>,
     at: usize,
     /// Whether the parser is inside a switched-off block or list.
     inside_off: bool,
@@ -670,7 +682,11 @@ impl Parser<'_> {
     }
 
     fn peek_at(&self, ahead: usize) -> Option<Token> {
-        self.tokens.get(self.at + ahead).copied()
+        let token = self.tokens.get(self.at + ahead).copied();
+        if token.is_none() {
+            self.ran_out.set(true);
+        }
+        token
     }
 
     fn text_of(&self, token: Token) -> &str {

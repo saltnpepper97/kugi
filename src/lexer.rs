@@ -54,13 +54,24 @@ pub struct Token {
 /// Cuts a file into tokens. Spaces and tabs only separate tokens, so they
 /// are left out. The first problem stops the lexer.
 pub fn tokenize(sources: &Sources, file: FileId) -> Result<Vec<Token>, Error> {
-    Lexer {
+    match tokenize_until_error(sources, file) {
+        (tokens, None) => Ok(tokens),
+        (_, Some(error)) => Err(error),
+    }
+}
+
+/// The tokens before the first problem, and the problem if there is one.
+/// The parser reads these so a problem it meets earlier in the file is
+/// reported first.
+pub(crate) fn tokenize_until_error(sources: &Sources, file: FileId) -> (Vec<Token>, Option<Error>) {
+    let mut lexer = Lexer {
         text: sources.text(file),
         file,
         at: 0,
         tokens: Vec::new(),
-    }
-    .run()
+    };
+    let error = lexer.run().err();
+    (lexer.tokens, error)
 }
 
 struct Lexer<'a> {
@@ -71,7 +82,7 @@ struct Lexer<'a> {
 }
 
 impl Lexer<'_> {
-    fn run(mut self) -> Result<Vec<Token>, Error> {
+    fn run(&mut self) -> Result<(), Error> {
         while let Some(c) = self.peek() {
             let start = self.at;
             match c {
@@ -103,7 +114,7 @@ impl Lexer<'_> {
                 _ => return Err(self.unexpected(c)),
             }
         }
-        Ok(self.tokens)
+        Ok(())
     }
 
     fn peek(&self) -> Option<char> {
