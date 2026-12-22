@@ -6,7 +6,7 @@
 //! formatting once.
 //!
 //! - Two spaces indent each level.
-//! - One space separates key, label, `+` and value, and comes before a
+//! - One space separates key, label and value, and comes before a
 //!   comment at the end of a line.
 //! - One-line forms read `{ a 1, b 2 }` and `[1, 2]`, without a trailing
 //!   comma. Multi-line forms put each entry on its own line, without
@@ -26,6 +26,7 @@ use crate::parser::parse;
 use crate::parser::syntax::{
     Comments, Directive, DirectiveKind, Element, Entry, Item, Node, NodeKind, Statement,
 };
+use crate::repeat::Repeatable;
 use crate::source::{Sources, Span};
 use crate::value::Value;
 
@@ -43,7 +44,12 @@ pub fn format(name: &str, bytes: &[u8]) -> Result<String, LoadError> {
         Ok(file) => file,
         Err(error) => return Err(LoadError { error, sources }),
     };
-    let parsed = match parse(&sources, file, &Limits::default()) {
+    // The formatter doesn't know the app, so repeated keys are allowed.
+    let repeatable = Repeatable {
+        guess: true,
+        ..Repeatable::default()
+    };
+    let parsed = match parse(&sources, file, &Limits::default(), &repeatable) {
         Ok(parsed) => parsed,
         Err(error) => return Err(LoadError { error, sources }),
     };
@@ -146,9 +152,6 @@ impl Writer<'_> {
             head.push(' ');
             head.push_str(self.source(label.span));
         }
-        if statement.append.is_some() {
-            head.push_str(" +");
-        }
         head.push(' ');
         let width = depth * INDENT.len()
             + head.chars().count()
@@ -197,9 +200,6 @@ impl Writer<'_> {
                         if let Some(label) = &statement.label {
                             part.push(' ');
                             part.push_str(self.source(label.span));
-                        }
-                        if statement.append.is_some() {
-                            part.push_str(" +");
                         }
                         part.push(' ');
                         part.push_str(&self.inline(&statement.value)?);

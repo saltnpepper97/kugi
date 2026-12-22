@@ -3,11 +3,16 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::MemoryFiles;
-use crate::{Code, Config, Data, Error, Item, Options, Table, load};
+use crate::{Code, Config, Data, Error, Item, Options, Repeatable, Table, load};
 
 /// Loads the files in order, each including the next at its end, the way
 /// layered files load. Each file gets its version line written for it.
 fn layered(texts: &[&str]) -> Result<Config, Error> {
+    layered_repeating(texts, Repeatable::default())
+}
+
+/// Loads layered files, as [`layered`] does, with these keys repeatable.
+fn layered_repeating(texts: &[&str], repeatable: Repeatable) -> Result<Config, Error> {
     let mut files = MemoryFiles::default();
     for (index, text) in texts.iter().enumerate() {
         let next = if index + 1 < texts.len() {
@@ -20,7 +25,11 @@ fn layered(texts: &[&str]) -> Result<Config, Error> {
             &format!(":: version 1\n{text}{next}"),
         );
     }
-    load(&files, "/0.kugi", &Options::default())
+    let options = Options {
+        repeatable,
+        ..Options::default()
+    };
+    load(&files, "/0.kugi", &options)
         .map(|loaded| loaded.config)
         .map_err(|failed| failed.error)
 }
@@ -91,22 +100,38 @@ fn keys_keep_their_first_position() {
     );
 }
 
+// Repeatable keys are found through labels and lists of blocks, and
+// their items are plain values, never lists.
 #[test]
-fn plus_adds_to_the_earlier_list() {
-    assert_eq!(
-        layered_text(&[
-            "apps [\"mpv\"]\nlock { apps [1] }",
-            "apps + [\"zoom\"]\nlock { apps + [2] }\nnew + [\"x\"]"
-        ]),
-        r#"apps: [String("mpv"), String("zoom")], lock: {apps: [Integer(1), Integer(2)]}, new: [String("x")]"#,
+fn repeatable_keys_add_wherever_they_sit() {
+    let repeatable = || Repeatable::new(["profile.apps", "rule.once"]);
+    let config = layered_repeating(
+        &[
+            "profile \"g\" { apps \"steam\" }\nrule [{ once 1, once [2] }]",
+            "profile \"g\" { apps \"lutris\" }",
+        ],
+        repeatable(),
     );
     assert_eq!(
-        layered_error(&["apps \"mpv\"", "apps + [\"zoom\"]"]),
-        Code::AppendNotList
+        render(&config.unwrap()),
+        r#"profile: <g: {apps: [String("steam"), String("lutris")]}>, rule: [{once: [Integer(1), Integer(2)]}]"#,
     );
+    let nested = layered_repeating(&["profile \"g\" { apps [[\"a\"]] }"], repeatable());
+    assert_eq!(nested.unwrap_err().code(), Code::ShapeChange);
+}
+
+// A key guessed repeatable in a later file adds to a value an earlier
+// file set once.
+#[test]
+fn guessed_keys_keep_the_earlier_value() {
+    let guess = Repeatable {
+        guess: true,
+        ..Repeatable::default()
+    };
+    let config = layered_repeating(&["apps \"mpv\"", "apps \"vlc\"\napps \"zoom\""], guess);
     assert_eq!(
-        layered_error(&["lock { a 1 }", "lock + [1]"]),
-        Code::AppendNotList
+        render(&config.unwrap()),
+        r#"apps: [String("mpv"), String("vlc"), String("zoom")]"#,
     );
 }
 

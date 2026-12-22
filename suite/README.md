@@ -6,18 +6,22 @@ cases are plain files, so any implementation can run them.
 ## Cases
 
 Each folder is one case. It holds `input.kugi`, any files that it
-includes, and one answer:
+includes, an optional `repeat` file, and one answer:
 
 - `expected.json`: the merged config, as JSON
 - `expected.error`: one line with the error code, file and line, like
   `duplicate-key input.kugi:6`
+
+`repeat` lists the case's repeatable keys as paths, one per line, like
+`autostart.once`. Without it, no key is repeatable.
 
 ## Running a case
 
 1. Load `input.kugi` from the case folder with the default limits and
    no home folder.
 2. Allow includes from the case folder only.
-3. Compare the result with the answer.
+3. Mark the keys in `repeat` as repeatable.
+4. Compare the result with the answer.
 
 **Errors:** compare the code, the file and the line. The file is named
 relative to the case folder. Messages and columns are not compared.

@@ -3,7 +3,8 @@
 //! Each case is a folder holding `input.kugi` and one answer:
 //! `expected.json`, the merged result, or `expected.error`, one line
 //! naming the code, file and line, like `duplicate-key input.kugi:31`.
-//! Includes may read only from the case's own folder, and file names in
+//! An optional `repeat` file lists the case's repeatable keys, one path
+//! per line. Includes may read only from the case's own folder, and file names in
 //! errors are relative to it. JSON is compared by meaning, so spacing,
 //! key order and `1` against `1.0` don't matter.
 //!
@@ -13,7 +14,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kugi::{FileError, Files, Options, StdFiles, format, load};
+use kugi::{FileError, Files, Options, Repeatable, StdFiles, format, load};
 use serde_json::Value as Json;
 
 #[test]
@@ -97,8 +98,15 @@ fn formats_once(case: &Path) -> Result<(), String> {
 /// may move lines, so `lines` says whether error lines must match too.
 fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
     let folder = fs::canonicalize(case).unwrap().to_str().unwrap().to_owned();
+    let repeat = fs::read_to_string(case.join("repeat")).unwrap_or_default();
     let options = Options {
         allowed: Some(vec![folder.clone()]),
+        repeatable: Repeatable::new(
+            repeat
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty()),
+        ),
         ..Options::default()
     };
     let result = load(files, &format!("{folder}/input.kugi"), &options);

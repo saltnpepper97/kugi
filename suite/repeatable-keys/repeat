@@ -1,0 +1,3 @@
+autostart.once
+autostart.on-reload
+autostart.always

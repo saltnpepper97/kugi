@@ -28,6 +28,8 @@ use serde::de::{
 
 use crate::config::{Data, Item, Table};
 use crate::error::{Code, Error, Label};
+#[cfg(feature = "std")]
+use crate::load::Options;
 use crate::load::{LoadError, Loaded};
 use crate::source::{FileId, Span};
 use crate::value::{Color, Value};
@@ -74,6 +76,32 @@ impl Loaded {
 #[cfg(feature = "std")]
 pub fn from_file<T: DeserializeOwned>(path: &str) -> Result<T, LoadError> {
     crate::load::load_file(path)?.deserialize()
+}
+
+/// Reads a file into `T`, as [`from_file`] does, with the app's own
+/// options, such as its repeatable keys.
+///
+/// ```no_run
+/// #[derive(serde::Deserialize)]
+/// struct Autostart {
+///     once: Vec<String>,
+/// }
+///
+/// #[derive(serde::Deserialize)]
+/// struct Settings {
+///     autostart: Autostart,
+/// }
+///
+/// let options = kugi::Options {
+///     repeatable: kugi::Repeatable::new(["autostart.once"]),
+///     ..kugi::Options::from_env()
+/// };
+/// let settings: Settings = kugi::from_file_with("/etc/rook/rook.kugi", &options)?;
+/// # Ok::<(), kugi::LoadError>(())
+/// ```
+#[cfg(feature = "std")]
+pub fn from_file_with<T: DeserializeOwned>(path: &str, options: &Options) -> Result<T, LoadError> {
+    crate::load::load_file_with(path, options)?.deserialize()
 }
 
 /// A problem met while reading. Serde raises some before the reader

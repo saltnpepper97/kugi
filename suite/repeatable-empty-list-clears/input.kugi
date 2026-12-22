@@ -1,0 +1,6 @@
+:: version 1
+:: include "defaults.kugi"
+apps "firefox"
+apps []
+apps "zoom"
+:: include "drop-in.kugi"

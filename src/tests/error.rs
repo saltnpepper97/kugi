@@ -15,7 +15,6 @@ fn codes_use_the_spec_names() {
         (Code::DuplicateKey, "duplicate-key"),
         (Code::MixedLabels, "mixed-labels"),
         (Code::MixedList, "mixed-list"),
-        (Code::AppendNotList, "append-not-list"),
         (Code::ShapeChange, "shape-change"),
         (Code::BadVersion, "bad-version"),
         (Code::UnknownDirective, "unknown-directive"),

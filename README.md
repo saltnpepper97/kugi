@@ -41,7 +41,7 @@ profile "gaming" {
 | Setting | `timeout 5m` |
 | Block | `lock-screen { timeout 5m }` |
 | Labeled block | `profile "gaming" { debounce 1s }` |
-| Append to a list | `inhibit-apps + ["zoom"]` |
+| Repeatable setting | `once "rook-shell"` then `once "stasis"` |
 | Switched off | `-- timeout 10m` |
 | Directive | `:: include "conf.d/*.kugi"` |
 
@@ -70,6 +70,11 @@ debounce 5s
 
 :: include? "conf.d/*.kugi"
 ```
+
+An app can let some keys repeat. Each line adds to one list, so a
+drop-in adds to a list by writing the key again, like
+`inhibit-apps "zoom"`. An empty list clears everything before it. Every
+other key may be written once per block.
 
 ## Rust
 
@@ -103,6 +108,16 @@ let loaded = kugi::load_file("/etc/stasis/stasis.kugi")?;
 let timeout = loaded.config.get("lock-screen.timeout")?;
 ```
 
+Name the keys that may repeat when loading:
+
+```rust
+let options = kugi::Options {
+    repeatable: kugi::Repeatable::new(["autostart.once", "inhibit-apps"]),
+    ..kugi::Options::from_env()
+};
+let settings: Settings = kugi::from_file_with("/etc/rook/rook.kugi", &options)?;
+```
+
 A failed load prints as a full report:
 
 ```text
@@ -123,6 +138,10 @@ error[bad-unit]: unknown duration unit M
 | `kugi fmt <file>` | Rewrites a file in the standard layout |
 | `kugi eval <file>` | Prints the merged config as JSON |
 | `kugi get <file> <path>` | Prints one value, like `profile.gaming.debounce` |
+
+The command doesn't know which keys an app lets repeat. Name them with
+`--repeat autostart.once`, or it guesses: a plain key written twice is a
+warning, and reads as a list.
 
 ## License
 

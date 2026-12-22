@@ -23,6 +23,7 @@ use crate::error::{Code, Error, Label};
 use crate::limits::Limits;
 use crate::parser::parse;
 use crate::parser::syntax::{DirectiveKind, Entry};
+use crate::repeat::Repeatable;
 use crate::report::Style;
 use crate::source::{FileId, Sources, Span};
 
@@ -57,6 +58,9 @@ pub struct Options {
     pub home: Option<String>,
     /// The only folders includes may read from. `None` allows any folder.
     pub allowed: Option<Vec<String>>,
+    /// The keys that may be written more than once in a block, each line
+    /// adding to one list.
+    pub repeatable: Repeatable,
 }
 
 /// A loaded config and what it took to load it.
@@ -64,7 +68,8 @@ pub struct Options {
 pub struct Loaded {
     /// The merged config.
     pub config: Config,
-    /// Problems inside switched-off config, which didn't stop the load.
+    /// Problems that didn't stop the load: inside switched-off config, or
+    /// keys guessed to be repeatable.
     /// Draw one with `warning.report(&loaded.sources, style)`.
     pub warnings: Vec<Error>,
     /// Every file read, by real path, in the order it was read.
@@ -131,11 +136,34 @@ pub fn load(files: &dyn Files, path: &str, options: &Options) -> Result<Loaded, 
 /// ```
 #[cfg(feature = "std")]
 pub fn load_file(path: &str) -> Result<Loaded, LoadError> {
-    let options = Options {
-        home: std::env::var("HOME").ok().filter(|home| !home.is_empty()),
-        ..Options::default()
-    };
-    load(&StdFiles, path, &options)
+    load_file_with(path, &Options::from_env())
+}
+
+/// Loads a file and its includes from the file system with the app's own
+/// options, such as its repeatable keys.
+///
+/// ```no_run
+/// let options = kugi::Options {
+///     repeatable: kugi::Repeatable::new(["autostart.once"]),
+///     ..kugi::Options::from_env()
+/// };
+/// let loaded = kugi::load_file_with("/etc/rook/rook.kugi", &options)?;
+/// # Ok::<(), kugi::LoadError>(())
+/// ```
+#[cfg(feature = "std")]
+pub fn load_file_with(path: &str, options: &Options) -> Result<Loaded, LoadError> {
+    load(&StdFiles, path, options)
+}
+
+impl Options {
+    /// The default options, with `$HOME` as the home folder.
+    #[cfg(feature = "std")]
+    pub fn from_env() -> Self {
+        Self {
+            home: std::env::var("HOME").ok().filter(|home| !home.is_empty()),
+            ..Self::default()
+        }
+    }
 }
 
 type Parts = (Config, Vec<Error>, Vec<String>, Vec<String>);
@@ -161,6 +189,7 @@ fn load_into(
         config: Config::default(),
         warnings: Vec::new(),
         folders: Vec::new(),
+        repeatable: options.repeatable.keys.clone(),
     };
     let root = match files.real_path(path) {
         Ok(real) => real,
@@ -185,6 +214,8 @@ struct Loader<'a> {
     config: Config,
     warnings: Vec<Error>,
     folders: Vec<String>,
+    /// The app's repeatable keys, and those guessed so far.
+    repeatable: Vec<String>,
 }
 
 impl Loader<'_> {
@@ -231,14 +262,21 @@ impl Loader<'_> {
             });
         }
         let file = self.sources.read(name, &bytes)?;
-        let parsed = parse(self.sources, file, limits)?;
+        let parsed = parse(self.sources, file, limits, &self.options.repeatable)?;
         self.warnings.extend(parsed.warnings);
+        for path in parsed.guessed {
+            if !self.repeatable.contains(&path) {
+                self.repeatable.push(path);
+            }
+        }
         self.loaded.push((real.clone(), at));
         self.stack.push(real);
 
         for entry in &parsed.document.entries {
             match entry {
-                Entry::Statement(statement) => self.config.apply_statement(statement)?,
+                Entry::Statement(statement) => {
+                    self.config.apply_statement(statement, &self.repeatable)?;
+                }
                 Entry::Directive(directive) if directive.off.is_none() => {
                     if let DirectiveKind::Include {
                         path,
