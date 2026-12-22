@@ -4,11 +4,6 @@
 //! text into a typed value, and each value keeps the type it was written
 //! as.
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the parser reads values from its own step on")
-)]
-
 mod color;
 mod number;
 mod string;

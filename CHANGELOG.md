@@ -43,3 +43,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   negative and may be over 100.
 - Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
   unless alpha is written.
+- Files parse into a syntax tree. A setting is a key, a space and its
+  value, and top-level settings go one per line. `+5` gets a hint that
+  numbers have no leading `+`.
+- Blocks hold settings separated by commas or new lines, with one
+  trailing comma allowed, and mean the same on one line or many. A
+  quoted string after a key is a label when a value follows it on the
+  same line, as in `profile "gaming" { … }`.
+- Lists hold values separated by commas or new lines, like blocks.
+  `key + [...]` adds to a list, and `+` followed by anything but a list
+  is an `append-not-list` error.
+- `-- ` at the start of a line switches off the setting, block or list
+  item after it, which must end its line. Switching off a block's
+  opening line switches off the whole block.
+- `::` directives read at the top level: `version`, `schema`, `defines`,
+  `include` and `include?`. An unknown one is an `unknown-directive`
+  error.
+- Every file starts with `:: version 1`. A version line that is missing,
+  not first, repeated, switched off or unsupported is a `bad-version`
+  error.
+- Comments belong to the entry they touch: the lines directly above it
+  and the end of its last line. A comment followed by a blank line
+  stands alone.
+- A key or label written twice in one block is a `duplicate-key` error
+  that names both lines. A key both labeled and unlabeled in one block
+  is `mixed-labels`, and a list holding more than one type is
+  `mixed-list`; integers and floats may mix.
+- Switched-off settings don't clash with live ones. Duplicates, mixed
+  labels and mixed lists inside switched-off config are warnings, so
+  they never stop a file from loading. Value mistakes there are still
+  errors, so switched-off config can always be switched back on.
+- When a file has more than one error, the first one in the file is
+  reported.
+- Blocks and lists nest at most 64 levels deep by default, so deep input
+  stops with a `limit` error instead of exhausting the stack. Apps can
+  change this and the other limits through `Limits`.
