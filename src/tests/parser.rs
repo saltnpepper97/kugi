@@ -278,3 +278,60 @@ fn version_line_rules_are_bad_version_errors() {
     // Comments and blank lines may come before it.
     parse_exact_ok("// stasis config\n\n:: version 1 // language\n");
 }
+
+/// Each entry's comments as text: `before | name | after` for owned
+/// comments, and `alone: text` for comments that stand alone.
+fn ownership(text: &str, entries: &[Entry]) -> Vec<String> {
+    use crate::syntax::Comments;
+    let slice = |span: crate::Span| &text[span.start..span.end];
+    let owned = |comments: &Comments, name: &str| {
+        let before: Vec<&str> = comments.before.iter().map(|&span| slice(span)).collect();
+        let after = comments.after.map_or("", |span| slice(span));
+        format!("{} | {name} | {after}", before.join(" "))
+    };
+    let mut out = Vec::new();
+    for entry in entries {
+        match entry {
+            Entry::Comment(span) => out.push(format!("alone: {}", slice(*span))),
+            Entry::Directive(directive) => out.push(owned(&directive.comments, "::")),
+            Entry::Statement(statement) => {
+                out.push(owned(&statement.comments, &statement.key.name));
+                match &statement.value.kind {
+                    NodeKind::Block(inner) => out.extend(ownership(text, inner)),
+                    NodeKind::List(elements) => {
+                        for element in elements {
+                            match element {
+                                Element::Comment(span) => out.push(format!("alone: {}", slice(*span))),
+                                Element::Item(item) => out.push(owned(&item.comments, "item")),
+                            }
+                        }
+                    }
+                    NodeKind::Scalar(_) => {}
+                }
+            }
+        }
+    }
+    out
+}
+
+// A comment directly above an entry or at the end of its line belongs to
+// it. A comment followed by a blank line, or by nothing, stands alone.
+#[test]
+fn comments_belong_to_the_entry_they_touch() {
+    let text = "// stasis\n\n// language\n:: version 1 // v1\n\n// about debounce\n// in ms\ndebounce 5s // five\nlock-screen { // locking\n  timeout 5m, // inner\n  // end of block\n}\napps [\n  // first app\n  \"mpv\", // player\n\n  // spare\n\n]\n// trailing\n";
+    assert_eq!(
+        ownership(text, &parse_exact_ok(text).entries),
+        [
+            "alone: // stasis",
+            "// language | :: | // v1",
+            "// about debounce // in ms | debounce | // five",
+            " | lock-screen | ",
+            "// locking | timeout | // inner",
+            "alone: // end of block",
+            " | apps | ",
+            "// first app | item | // player",
+            "alone: // spare",
+            "alone: // trailing",
+        ],
+    );
+}

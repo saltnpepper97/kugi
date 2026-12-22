@@ -15,7 +15,7 @@ use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
 use syntax::{
-    Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel, Node,
+    Comments, Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel, Node,
     NodeKind, Statement,
 };
 
@@ -46,25 +46,43 @@ impl Parser<'_> {
     fn document(mut self) -> Result<Document, Error> {
         let mut entries = Vec::new();
         let mut version: Option<Span> = None;
+        let mut pending = Vec::new();
         while let Some(token) = self.peek() {
             match token.kind {
-                TokenKind::Newline => self.at += 1,
+                TokenKind::Newline => {
+                    if self.ends_blank_line() {
+                        entries.extend(pending.drain(..).map(Entry::Comment));
+                    }
+                    self.at += 1;
+                }
                 TokenKind::Comment => {
-                    entries.push(Entry::Comment(token.span));
+                    pending.push(token.span);
                     self.at += 1;
                 }
                 _ => {
-                    let entry = if self.at_directive() {
+                    let before = core::mem::take(&mut pending);
+                    let mut entry = if self.at_directive() {
                         Entry::Directive(self.directive()?)
                     } else {
                         Entry::Statement(self.statement()?)
                     };
+                    let comments = Comments {
+                        before,
+                        after: self.trailing_comment(),
+                    };
+                    match &mut entry {
+                        Entry::Statement(statement) => statement.comments = comments,
+                        Entry::Directive(directive) => directive.comments = comments,
+                        Entry::Comment(_) => unreachable!("comments are read above"),
+                    }
                     check_version(&entry, &mut version)?;
                     entries.push(entry);
                     self.end_of_line()?;
+                    self.skip_comment();
                 }
             }
         }
+        entries.extend(pending.into_iter().map(Entry::Comment));
         if version.is_none() {
             return Err(missing_version(Span::new(self.file, 0, 0)));
         }
@@ -130,6 +148,7 @@ impl Parser<'_> {
             self.check_off_ends_line()?;
         }
         Ok(Directive {
+            comments: Comments::default(),
             off,
             kind,
             span: Span::new(self.file, marker.span.start, end.end),
@@ -200,6 +219,7 @@ impl Parser<'_> {
             self.check_space(&key, key.span, plus)?;
             let value = self.appended_list(&key, plus)?;
             return Ok(Statement {
+                comments: Comments::default(),
                 off: None,
                 key,
                 label: None,
@@ -211,6 +231,7 @@ impl Parser<'_> {
         let before_value = label.as_ref().map_or(key.span, |label| label.span);
         let value = self.value_after(&key, before_value)?;
         Ok(Statement {
+            comments: Comments::default(),
             off: None,
             key,
             label,
@@ -343,10 +364,17 @@ impl Parser<'_> {
     /// One trailing comma is allowed.
     fn block(&mut self) -> Result<Node, Error> {
         let mut entries = Vec::new();
-        let span = self.container(TokenKind::RightBrace, "block", |parser, comment| {
-            match comment {
-                Some(span) => entries.push(Entry::Comment(span)),
-                None => entries.push(Entry::Statement(parser.statement()?)),
+        let span = self.container(TokenKind::RightBrace, "block", |parser, part| {
+            match part {
+                Part::Comment(span) => entries.push(Entry::Comment(span)),
+                Part::Entry(before) => {
+                    let mut statement = parser.statement()?;
+                    statement.comments = Comments {
+                        before,
+                        after: parser.trailing_comment(),
+                    };
+                    entries.push(Entry::Statement(statement));
+                }
             }
             Ok(())
         })?;
@@ -360,16 +388,23 @@ impl Parser<'_> {
     /// trailing comma is allowed.
     fn list(&mut self) -> Result<Node, Error> {
         let mut elements = Vec::new();
-        let span = self.container(TokenKind::RightBracket, "list", |parser, comment| {
-            match comment {
-                Some(span) => elements.push(Element::Comment(span)),
-                None => {
+        let span = self.container(TokenKind::RightBracket, "list", |parser, part| {
+            match part {
+                Part::Comment(span) => elements.push(Element::Comment(span)),
+                Part::Entry(before) => {
                     let off = parser.off()?;
                     let value = parser.value()?;
                     if off.is_some() {
                         parser.check_off_ends_line()?;
                     }
-                    elements.push(Element::Item(Item { off, value }));
+                    elements.push(Element::Item(Item {
+                        comments: Comments {
+                            before,
+                            after: parser.trailing_comment(),
+                        },
+                        off,
+                        value,
+                    }));
                 }
             }
             Ok(())
@@ -380,42 +415,54 @@ impl Parser<'_> {
         })
     }
 
-    /// Reads a bracketed container up to `close`. For each comment it calls
-    /// `entry` with the comment's span, and for each entry with `None` so
-    /// the caller reads it. Returns the span from opening to closing
-    /// bracket.
+    /// Reads a bracketed container up to `close`, passing each comment
+    /// that stands alone and each entry, with the comments above it, to
+    /// `part`. Returns the span from opening to closing bracket.
     fn container(
         &mut self,
         close: TokenKind,
         what: &str,
-        mut entry: impl FnMut(&mut Self, Option<Span>) -> Result<(), Error>,
+        mut part: impl FnMut(&mut Self, Part) -> Result<(), Error>,
     ) -> Result<Span, Error> {
         let open = self.bump();
         let closer = if close == TokenKind::RightBrace { "}" } else { "]" };
         let not_closed = || {
             syntax(open.span, format!("{what} is not closed")).with_hint(format!("close it with {closer}"))
         };
+        let mut pending = Vec::new();
         loop {
             let Some(token) = self.peek() else {
                 return Err(not_closed());
             };
             match token.kind {
-                TokenKind::Newline => self.at += 1,
-                TokenKind::Comment => {
+                TokenKind::Newline => {
+                    if self.ends_blank_line() {
+                        for comment in pending.drain(..) {
+                            part(self, Part::Comment(comment))?;
+                        }
+                    }
                     self.at += 1;
-                    entry(self, Some(token.span))?;
+                }
+                TokenKind::Comment => {
+                    pending.push(token.span);
+                    self.at += 1;
                 }
                 kind if kind == close => {
+                    for comment in pending.drain(..) {
+                        part(self, Part::Comment(comment))?;
+                    }
                     self.at += 1;
                     return Ok(Span::new(self.file, open.span.start, token.span.end));
                 }
                 _ => {
-                    entry(self, None)?;
+                    part(self, Part::Entry(core::mem::take(&mut pending)))?;
                     match self.peek() {
-                        Some(token) if token.kind == TokenKind::Comma => self.at += 1,
-                        Some(token)
-                            if matches!(token.kind, TokenKind::Newline | TokenKind::Comment)
-                                || token.kind == close => {}
+                        Some(token) if token.kind == TokenKind::Comma => {
+                            self.at += 1;
+                            self.skip_comment();
+                        }
+                        Some(token) if token.kind == TokenKind::Comment => self.at += 1,
+                        Some(token) if token.kind == TokenKind::Newline || token.kind == close => {}
                         None => return Err(not_closed()),
                         found => {
                             return Err(self.unexpected(found, "expected a comma or the end of the line"));
@@ -423,6 +470,26 @@ impl Parser<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// Whether the new line at the current token ends a line with nothing
+    /// on it.
+    fn ends_blank_line(&self) -> bool {
+        self.at == 0 || self.tokens[self.at - 1].kind == TokenKind::Newline
+    }
+
+    /// The comment at the end of the entry just read, after one comma.
+    fn trailing_comment(&self) -> Option<Span> {
+        let ahead = usize::from(self.peek().is_some_and(|token| token.kind == TokenKind::Comma));
+        self.peek_at(ahead)
+            .filter(|token| token.kind == TokenKind::Comment)
+            .map(|token| token.span)
+    }
+
+    fn skip_comment(&mut self) {
+        if self.peek().is_some_and(|token| token.kind == TokenKind::Comment) {
+            self.at += 1;
         }
     }
 
@@ -517,6 +584,14 @@ impl Parser<'_> {
             _ => String::from(self.text_of(token)),
         }
     }
+}
+
+/// One part of a bracketed container.
+enum Part {
+    /// A comment that stands alone.
+    Comment(Span),
+    /// The start of an entry, with the comments directly above it.
+    Entry(Vec<Span>),
 }
 
 /// Checks the version rules as each top-level entry arrives: the version

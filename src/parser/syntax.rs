@@ -23,9 +23,19 @@ pub enum Entry {
     Comment(Span),
 }
 
+/// The comments that belong to an entry. Tools move them with it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Comments {
+    /// Comments on the lines directly above, with no blank line between.
+    pub before: Vec<Span>,
+    /// A comment at the end of the entry's last line.
+    pub after: Option<Span>,
+}
+
 /// A key, its label if it has one, and what it is set to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Statement {
+    pub comments: Comments,
     /// The `--` when the statement is switched off.
     pub off: Option<Span>,
     pub key: Key,
@@ -77,6 +87,7 @@ pub enum Element {
 /// A value in a list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
+    pub comments: Comments,
     /// The `--` when the item is switched off.
     pub off: Option<Span>,
     pub value: Node,
@@ -85,6 +96,7 @@ pub struct Item {
 /// An instruction to the loader.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Directive {
+    pub comments: Comments,
     /// The `--` when the directive is switched off.
     pub off: Option<Span>,
     pub kind: DirectiveKind,

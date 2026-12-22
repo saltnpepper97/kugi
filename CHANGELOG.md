@@ -62,3 +62,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Every file starts with `:: version 1`. A version line that is missing,
   not first, repeated, switched off or unsupported is a `bad-version`
   error.
+- Comments belong to the entry they touch: the lines directly above it
+  and the end of its last line. A comment followed by a blank line
+  stands alone.
