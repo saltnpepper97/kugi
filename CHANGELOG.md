@@ -65,3 +65,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Comments belong to the entry they touch: the lines directly above it
   and the end of its last line. A comment followed by a blank line
   stands alone.
+- A key or label written twice in one block is a `duplicate-key` error
+  that names both lines. A key both labeled and unlabeled in one block
+  is `mixed-labels`, and a list holding more than one type is
+  `mixed-list`; integers and floats may mix.
+- Switched-off settings don't clash with live ones. Duplicates, mixed
+  labels and mixed lists inside switched-off config are warnings, so
+  they never stop a file from loading. Value mistakes there are still
+  errors, so switched-off config can always be switched back on.
+- When a file has more than one error, the first one in the file is
+  reported.

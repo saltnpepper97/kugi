@@ -22,7 +22,23 @@ fn parse_err(text: &str) -> (Error, Position) {
 fn parse_exact_ok(text: &str) -> Document {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
-    parse(&sources, file).unwrap()
+    parse(&sources, file).unwrap().document
+}
+
+/// The codes and positions of the warnings in `text`, which must parse.
+fn warnings(text: &str) -> Vec<(Code, Position)> {
+    let mut sources = Sources::new();
+    let file = sources.add("test.kugi", format!("{VERSION_LINE}{text}"));
+    let parsed = parse(&sources, file).unwrap();
+    parsed
+        .warnings
+        .iter()
+        .map(|warning| {
+            assert_eq!(warning.severity, crate::Severity::Warning);
+            let at = sources.position(warning.primary.span);
+            (warning.code, Position { line: at.line - 1, ..at })
+        })
+        .collect()
 }
 
 fn parse_exact_err(text: &str) -> (Error, Position) {
@@ -151,11 +167,11 @@ fn malformed_blocks_are_syntax_errors() {
 
 #[test]
 fn lists_hold_values_on_one_line_or_many() {
-    let one_line = parse_shape("apps [\"mpv\", 'vlc', [1, 2.5], { a 1 },]");
-    let many = parse_shape("apps [\n  \"mpv\" // player\n  'vlc'\n  [1, 2.5]\n  { a 1 }\n]");
+    let one_line = parse_shape("apps [\"mpv\", 'vlc',]\nnested [[1, 2.5], []]\nblocks [{ a 1 }]");
+    let many = parse_shape("apps [\n  \"mpv\" // player\n  'vlc'\n]\nnested [\n  [1, 2.5]\n  []\n]\nblocks [\n  { a 1 }\n]");
     assert_eq!(
         one_line,
-        r#"apps [String("mpv"), String("vlc"), [Integer(1), Float(2.5)], {a Integer(1)}]"#,
+        r#"apps [String("mpv"), String("vlc")]; nested [[Integer(1), Float(2.5)], []]; blocks [{a Integer(1)}]"#,
     );
     assert_eq!(one_line, many);
     assert_eq!(parse_shape("apps []"), "apps []");
@@ -334,4 +350,89 @@ fn comments_belong_to_the_entry_they_touch() {
             "alone: // trailing",
         ],
     );
+}
+
+#[test]
+fn a_key_appears_once_per_block() {
+    assert_errors(
+        Code::DuplicateKey,
+        &[
+            ("dpms { timeout 5m }\ndpms { timeout 6m }", 2, 1),
+            ("a {\n  b 1\n  b 2\n}", 3, 3),
+            ("profile \"x\" { }\nprofile \"x\" { }", 2, 1),
+            ("apps [\"a\"]\napps + [\"b\"]", 2, 1), // set and append
+        ],
+    );
+    // The same key in different blocks, and different labels, are fine.
+    parse_ok("a { x 1 }\nb { x 1 }\nprofile \"x\" { }\nprofile \"y\" { }");
+}
+
+// The error names both places, like the spec's example.
+#[test]
+fn duplicate_key_points_at_both_definitions() {
+    let (error, _) = parse_err("dpms { }\ndpms { }");
+    assert_eq!(error.message, "dpms is defined twice");
+    assert_eq!(error.related.len(), 1);
+    assert_eq!(error.hint.as_deref(), Some("merge them, or switch one off with --"));
+}
+
+#[test]
+fn a_key_is_always_or_never_labeled() {
+    assert_errors(Code::MixedLabels, &[("bind \"Super+q\" close\nbind close", 2, 1)]);
+}
+
+// Integers and floats may mix, and an empty list fits any type.
+#[test]
+fn list_items_share_one_type() {
+    parse_ok("a [1, 2.5, -3]\nb []\nc [[1], [\"x\"]]\nd [{ x 1 }, { y 2 }]");
+    assert_errors(
+        Code::MixedList,
+        &[("a [\"mpv\", 5]", 1, 11), ("a [\n  5m\n  80%\n]", 3, 3), ("a [[1], { b 1 }]", 1, 9)],
+    );
+}
+
+// A switched-off setting sits beside a live one without clashing.
+#[test]
+fn switched_off_settings_dont_count() {
+    parse_ok("dpms {\n  timeout 6m\n  -- timeout 10m\n}\napps [\"mpv\"]\n-- apps + [\"vlc\"]");
+}
+
+// Problems among switched-off config are warnings, so they never stop a
+// file from loading.
+#[test]
+fn problems_inside_switched_off_config_are_warnings() {
+    let at = |line, column| Position { line, column };
+    assert_eq!(
+        warnings("-- a 1\n-- a 2"),
+        [(Code::DuplicateKey, at(2, 4))],
+    );
+    assert_eq!(
+        warnings("-- dpms {\n  timeout 1m\n  timeout 2m\n}"),
+        [(Code::DuplicateKey, at(3, 3))],
+    );
+    assert_eq!(
+        warnings("apps [\n  \"mpv\"\n  -- 5\n]\n-- nums [1, \"x\"]"),
+        [(Code::MixedList, at(3, 6)), (Code::MixedList, at(5, 13))],
+    );
+    assert_eq!(
+        warnings("bind \"q\" close\n-- bind close"),
+        [(Code::MixedLabels, at(2, 4))],
+    );
+}
+
+// Value mistakes stay errors even when switched off: switched-off config
+// must still be valid text so it can be switched back on.
+#[test]
+fn value_mistakes_in_switched_off_config_are_still_errors() {
+    assert_errors(Code::BadUnit, &[("-- timeout 5M", 1, 13)]);
+    assert_errors(Code::Syntax, &[("-- dpms {\n  timeout\n}", 2, 3)]);
+}
+
+// The first error in the file is the one reported: a duplicate key is
+// caught at the key, before a mistake later inside its block.
+#[test]
+fn errors_are_reported_in_file_order() {
+    assert_errors(Code::DuplicateKey, &[("dpms { }\ndpms {\n  timeout 5M\n}", 2, 1)]);
+    let (error, at) = parse_exact_err("dpms {\n  timeout 5M\n}");
+    assert_eq!((error.code, at), (Code::BadVersion, Position { line: 1, column: 1 }));
 }

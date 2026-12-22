@@ -11,9 +11,9 @@ mod source;
 mod text;
 mod value;
 
-pub use error::{Code, Error, Label};
+pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
-pub use parser::{parse, syntax};
+pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};
 pub use value::{Color, Value};
 

@@ -3,6 +3,7 @@
 //! The parser reads one file's tokens in order. It stops at the first
 //! error, and keeps comments so tools can print the file back.
 
+mod check;
 pub mod syntax;
 
 use alloc::format;
@@ -14,6 +15,7 @@ use crate::lexer::{Token, TokenKind, tokenize};
 use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
+use check::{ItemTypes, Keys, Place, Type};
 use syntax::{
     Comments, Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel, Node,
     NodeKind, Statement,
@@ -22,16 +24,31 @@ use syntax::{
 /// The Kugi language version this parser reads.
 const VERSION: i64 = 1;
 
-/// Parses one file into its syntax tree.
-pub fn parse(sources: &Sources, file: FileId) -> Result<Document, Error> {
-    Parser {
+/// A parsed file and the warnings found in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Parsed {
+    pub document: Document,
+    /// Problems inside switched-off config, which don't stop loading.
+    pub warnings: Vec<Error>,
+}
+
+/// Parses one file into its syntax tree. The first error, in file order,
+/// stops the parse.
+pub fn parse(sources: &Sources, file: FileId) -> Result<Parsed, Error> {
+    let mut parser = Parser {
         sources,
         file,
         text: sources.text(file),
         tokens: tokenize(sources, file)?,
         at: 0,
-    }
-    .document()
+        inside_off: false,
+        warnings: Vec::new(),
+    };
+    let document = parser.document()?;
+    Ok(Parsed {
+        document,
+        warnings: parser.warnings,
+    })
 }
 
 struct Parser<'a> {
@@ -40,12 +57,16 @@ struct Parser<'a> {
     text: &'a str,
     tokens: Vec<Token>,
     at: usize,
+    /// Whether the parser is inside a switched-off block or list.
+    inside_off: bool,
+    warnings: Vec<Error>,
 }
 
 impl Parser<'_> {
-    fn document(mut self) -> Result<Document, Error> {
+    fn document(&mut self) -> Result<Document, Error> {
         let mut entries = Vec::new();
         let mut version: Option<Span> = None;
+        let mut keys = Keys::default();
         let mut pending = Vec::new();
         while let Some(token) = self.peek() {
             match token.kind {
@@ -60,11 +81,12 @@ impl Parser<'_> {
                     self.at += 1;
                 }
                 _ => {
+                    self.check_version_start(version)?;
                     let before = core::mem::take(&mut pending);
                     let mut entry = if self.at_directive() {
                         Entry::Directive(self.directive()?)
                     } else {
-                        Entry::Statement(self.statement()?)
+                        Entry::Statement(self.statement(&mut keys)?)
                     };
                     let comments = Comments {
                         before,
@@ -72,10 +94,15 @@ impl Parser<'_> {
                     };
                     match &mut entry {
                         Entry::Statement(statement) => statement.comments = comments,
-                        Entry::Directive(directive) => directive.comments = comments,
+                        Entry::Directive(directive) => {
+                            directive.comments = comments;
+                            if let DirectiveKind::Version(number) = directive.kind {
+                                check_version_number(directive.span, number)?;
+                                version = Some(directive.span);
+                            }
+                        }
                         Entry::Comment(_) => unreachable!("comments are read above"),
                     }
-                    check_version(&entry, &mut version)?;
                     entries.push(entry);
                     self.end_of_line()?;
                     self.skip_comment();
@@ -87,6 +114,35 @@ impl Parser<'_> {
             return Err(missing_version(Span::new(self.file, 0, 0)));
         }
         Ok(Document { entries })
+    }
+
+    /// Checks the version rules a top-level entry breaks before it is
+    /// read, so they come out in file order: the version line comes first
+    /// and once, and is never switched off.
+    fn check_version_start(&self, version: Option<Span>) -> Result<(), Error> {
+        let start = self.tokens[self.at].span;
+        let off = self.peek().filter(|token| token.kind == TokenKind::Off);
+        let is_version = self.at_directive()
+            && self
+                .peek_at(usize::from(off.is_some()) + 1)
+                .is_some_and(|name| self.text_of(name) == "version");
+        if !is_version {
+            return match version {
+                Some(_) => Ok(()),
+                None => Err(missing_version(start)),
+            };
+        }
+        let bad = |span, message: &str| {
+            Error::new(Code::BadVersion, String::from(message), Label::new(span))
+        };
+        if let Some(first) = version {
+            return Err(bad(start, "the version is set twice")
+                .with_related(Label::new(first).with_text("first set here")));
+        }
+        if let Some(off) = off {
+            return Err(bad(off.span, "the version line can't be switched off"));
+        }
+        Ok(())
     }
 
     /// Whether the next tokens are a directive, switched off or not.
@@ -198,46 +254,58 @@ impl Parser<'_> {
         }
     }
 
-    /// A key, then an optional label and a value, or `+` and a list.
-    fn statement(&mut self) -> Result<Statement, Error> {
+    /// A key, then an optional label and a value, or `+` and a list. The
+    /// key and label are checked against `keys` before the value is read.
+    fn statement(&mut self, keys: &mut Keys) -> Result<Statement, Error> {
         let off = self.off()?;
-        let mut statement = self.live_statement()?;
-        statement.off = off;
-        if off.is_some() {
-            self.check_off_ends_line()?;
-        }
-        Ok(statement)
-    }
-
-    fn live_statement(&mut self) -> Result<Statement, Error> {
+        let place = Place {
+            off: off.is_some(),
+            inside_off: self.inside_off,
+        };
         let token = self.expect_key()?;
         let key = Key {
             name: String::from(self.text_of(token)),
             span: token.span,
         };
-        if let Some(plus) = self.append_sign() {
-            self.check_space(&key, key.span, plus)?;
-            let value = self.appended_list(&key, plus)?;
-            return Ok(Statement {
-                comments: Comments::default(),
-                off: None,
-                key,
-                label: None,
-                append: Some(plus.span),
-                value,
-            });
+
+        let append = self.append_sign();
+        let label = match append {
+            Some(_) => None,
+            None => self.label(&key)?,
+        };
+        let label_ref = label.as_ref().map(|label| (label.text.as_str(), label.span));
+        keys.check(&key.name, key.span, label_ref, place, &mut self.warnings)?;
+
+        let value = self.switched(off.is_some(), |parser| match append {
+            Some(plus) => {
+                parser.check_space(&key, key.span, plus)?;
+                parser.appended_list(&key, plus)
+            }
+            None => {
+                let before_value = label.as_ref().map_or(key.span, |label| label.span);
+                parser.value_after(&key, before_value)
+            }
+        })?;
+        if off.is_some() {
+            self.check_off_ends_line()?;
         }
-        let label = self.label(&key)?;
-        let before_value = label.as_ref().map_or(key.span, |label| label.span);
-        let value = self.value_after(&key, before_value)?;
         Ok(Statement {
             comments: Comments::default(),
-            off: None,
+            off,
             key,
             label,
-            append: None,
+            append: append.map(|plus| plus.span),
             value,
         })
+    }
+
+    /// Runs `read` inside switched-off config when `off` is set.
+    fn switched<T>(&mut self, off: bool, read: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.inside_off;
+        self.inside_off = outer || off;
+        let result = read(self);
+        self.inside_off = outer;
+        result
     }
 
     fn expect_key(&mut self) -> Result<Token, Error> {
@@ -364,11 +432,12 @@ impl Parser<'_> {
     /// One trailing comma is allowed.
     fn block(&mut self) -> Result<Node, Error> {
         let mut entries = Vec::new();
+        let mut keys = Keys::default();
         let span = self.container(TokenKind::RightBrace, "block", |parser, part| {
             match part {
                 Part::Comment(span) => entries.push(Entry::Comment(span)),
                 Part::Entry(before) => {
-                    let mut statement = parser.statement()?;
+                    let mut statement = parser.statement(&mut keys)?;
                     statement.comments = Comments {
                         before,
                         after: parser.trailing_comment(),
@@ -388,12 +457,17 @@ impl Parser<'_> {
     /// trailing comma is allowed.
     fn list(&mut self) -> Result<Node, Error> {
         let mut elements = Vec::new();
+        let mut types = ItemTypes::default();
         let span = self.container(TokenKind::RightBracket, "list", |parser, part| {
             match part {
                 Part::Comment(span) => elements.push(Element::Comment(span)),
                 Part::Entry(before) => {
                     let off = parser.off()?;
-                    let value = parser.value()?;
+                    let place = Place {
+                        off: off.is_some(),
+                        inside_off: parser.inside_off,
+                    };
+                    let value = parser.item(&mut types, place)?;
                     if off.is_some() {
                         parser.check_off_ends_line()?;
                     }
@@ -413,6 +487,26 @@ impl Parser<'_> {
             kind: NodeKind::List(elements),
             span,
         })
+    }
+
+    /// A list item. Its type is checked as soon as it is known, before a
+    /// nested block or list is read.
+    fn item(&mut self, types: &mut ItemTypes, place: Place) -> Result<Node, Error> {
+        let start = self.peek();
+        let container = match start.map(|token| token.kind) {
+            Some(TokenKind::LeftBrace) => Some(Type::Block),
+            Some(TokenKind::LeftBracket) => Some(Type::List),
+            _ => None,
+        };
+        if let (Some(kind), Some(start)) = (container, start) {
+            types.check(kind, start.span, place, &mut self.warnings)?;
+            return self.switched(place.off, Self::value);
+        }
+        let value = self.value()?;
+        if let NodeKind::Scalar(scalar) = &value.kind {
+            types.check(Type::of(scalar), value.span, place, &mut self.warnings)?;
+        }
+        Ok(value)
     }
 
     /// Reads a bracketed container up to `close`, passing each comment
@@ -594,35 +688,17 @@ enum Part {
     Entry(Vec<Span>),
 }
 
-/// Checks the version rules as each top-level entry arrives: the version
-/// line comes first, once, switched on, and names a supported version.
-fn check_version(entry: &Entry, version: &mut Option<Span>) -> Result<(), Error> {
-    let bad = |span: Span, message: String| Error::new(Code::BadVersion, message, Label::new(span));
-    let (directive, number) = match entry {
-        Entry::Directive(directive @ Directive { kind: DirectiveKind::Version(number), .. }) => {
-            (directive, *number)
-        }
-        Entry::Statement(Statement { key, .. }) if version.is_none() => {
-            return Err(missing_version(key.span));
-        }
-        Entry::Directive(directive) if version.is_none() => {
-            return Err(missing_version(directive.span));
-        }
-        _ => return Ok(()),
-    };
-    if let Some(first) = *version {
-        return Err(bad(directive.span, String::from("the version is set twice"))
-            .with_related(Label::new(first).with_text("first set here")));
+/// The version line names a version this parser reads.
+fn check_version_number(span: Span, number: i64) -> Result<(), Error> {
+    if number == VERSION {
+        return Ok(());
     }
-    if let Some(off) = directive.off {
-        return Err(bad(off, String::from("the version line can't be switched off")));
-    }
-    if number != VERSION {
-        return Err(bad(directive.span, format!("Kugi version {number} is not supported"))
-            .with_hint(format!("this implementation reads version {VERSION}")));
-    }
-    *version = Some(directive.span);
-    Ok(())
+    Err(Error::new(
+        Code::BadVersion,
+        format!("Kugi version {number} is not supported"),
+        Label::new(span),
+    )
+    .with_hint(format!("this implementation reads version {VERSION}")))
 }
 
 fn missing_version(span: Span) -> Error {

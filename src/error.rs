@@ -100,9 +100,28 @@ impl Label {
     }
 }
 
-/// A problem that stops a file from loading.
+/// Whether a problem stops a file from loading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Severity {
+    Error,
+    /// Reported, but the file still loads. Problems inside switched-off
+    /// config are warnings.
+    Warning,
+}
+
+impl fmt::Display for Severity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        })
+    }
+}
+
+/// A problem in a file, with its fixed code and where it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
+    pub severity: Severity,
     pub code: Code,
     /// One plain sentence: lowercase, no full stop.
     pub message: String,
@@ -117,6 +136,7 @@ pub struct Error {
 impl Error {
     pub fn new(code: Code, message: impl Into<String>, primary: Label) -> Self {
         Self {
+            severity: Severity::Error,
             code,
             message: message.into(),
             primary,
@@ -135,7 +155,14 @@ impl Error {
         self
     }
 
-    /// The one-line form, `file:line:column: error[code]: message`.
+    /// The same problem, reported as a warning.
+    pub fn as_warning(mut self) -> Self {
+        self.severity = Severity::Warning;
+        self
+    }
+
+    /// The one-line form, `file:line:column: error[code]: message`, or
+    /// `warning[code]` for a warning.
     pub fn line<'a>(&'a self, sources: &'a Sources) -> impl fmt::Display + 'a {
         OneLine {
             error: self,
@@ -155,10 +182,11 @@ impl fmt::Display for OneLine<'_> {
         let at = self.sources.position(span);
         write!(
             f,
-            "{}:{}:{}: error[{}]: {}",
+            "{}:{}:{}: {}[{}]: {}",
             self.sources.name(span.file),
             at.line,
             at.column,
+            self.error.severity,
             self.error.code,
             self.error.message,
         )
