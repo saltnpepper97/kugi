@@ -21,3 +21,8 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+default = ["std"]
+# Reading files from the file system. Parsing works without it.
+std = []

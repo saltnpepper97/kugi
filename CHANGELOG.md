@@ -78,3 +78,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blocks and lists nest at most 64 levels deep by default, so deep input
   stops with a `limit` error instead of exhausting the stack. Apps can
   change this and the other limits through `Limits`.
+- Files merge into one config tree. Later files win: blocks merge key by
+  key, labeled entries label by label, and any other value, lists
+  included, is replaced. `key + [...]` adds to the earlier list, and a
+  key keeps the position where it first appeared. Switched-off config is
+  left out.
+- A later file that turns a block into a value, the reverse, or changes
+  whether a key is labeled is a `shape-change` error that names both
+  files.
+- `load` reads a file and everything it includes into one config, all
+  or nothing. An include takes effect where it is written. Paths are
+  relative to the including file, and `~/` uses the home folder the app
+  passes. `*` and `?` work in the last part of a path; matches load in
+  filename order, hidden files are skipped and no match is fine.
+- `include` of a missing file is `include-missing`, and `include?` skips
+  it. A file that includes itself, directly or through others, is
+  `include-cycle`; a file loaded twice otherwise is `include-twice`.
+  Files compare by real path, so a link is the same file as its target.
+- Apps can limit includes to a list of folders. An include outside them,
+  even through a link, is `include-denied`.
+- Loads stop with a `limit` error past 16 levels of includes, 256 files
+  or a 1 MiB file by default.
+- A load reports every file it read and every folder a wildcard include
+  looked in, so an app can watch them.
+- `StdFiles` loads from the file system, behind the default `std`
+  feature. Without it, parsing and loading work in `no_std` through any
+  `Files` the app provides.

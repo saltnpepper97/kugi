@@ -207,7 +207,7 @@ impl Parser<'_> {
                         .with_hint("write include? \"path\""));
                 }
                 let path = self.string_argument(name, &mut end)?;
-                DirectiveKind::Include { path, optional }
+                DirectiveKind::Include { path, path_span: end, optional }
             }
             other => {
                 return Err(Error::new(
