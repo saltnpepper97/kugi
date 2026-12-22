@@ -24,6 +24,9 @@ fn codes_use_the_spec_names() {
         (Code::IncludeTwice, "include-twice"),
         (Code::IncludeDenied, "include-denied"),
         (Code::Limit, "limit"),
+        (Code::BadValue, "bad-value"),
+        (Code::MissingKey, "missing-key"),
+        (Code::UnknownKey, "unknown-key"),
     ];
     for (code, name) in names {
         assert_eq!(code.to_string(), name);

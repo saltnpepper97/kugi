@@ -1,4 +1,6 @@
 mod config;
+#[cfg(feature = "serde")]
+mod de;
 mod error;
 mod lexer;
 mod load;

@@ -7,6 +7,8 @@ extern crate alloc;
 extern crate std;
 
 mod config;
+#[cfg(feature = "serde")]
+mod de;
 mod error;
 mod lexer;
 mod limits;
@@ -24,6 +26,8 @@ pub use limits::Limits;
 pub use load::{FileError, Files, LoadError, Loaded, Options, load};
 #[cfg(feature = "std")]
 pub use load::{StdFiles, load_file};
+#[cfg(all(feature = "serde", feature = "std"))]
+pub use de::from_file;
 pub use report::Style;
 pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};
