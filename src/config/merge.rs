@@ -26,10 +26,10 @@ impl Config {
 
 fn apply_entries(table: &mut Table, entries: &[Entry]) -> Result<(), Error> {
     for entry in entries {
-        if let Entry::Statement(statement) = entry {
-            if statement.off.is_none() {
-                apply_statement(table, statement)?;
-            }
+        if let Entry::Statement(statement) = entry
+            && statement.off.is_none()
+        {
+            apply_statement(table, statement)?;
         }
     }
     Ok(())
@@ -136,13 +136,13 @@ fn list_items(node: &Node) -> Result<Vec<Item>, Error> {
     };
     let mut items = Vec::new();
     for element in elements {
-        if let Element::Item(item) = element {
-            if item.off.is_none() {
-                items.push(Item {
-                    data: data(&item.value)?,
-                    origin: item.value.span,
-                });
-            }
+        if let Element::Item(item) = element
+            && item.off.is_none()
+        {
+            items.push(Item {
+                data: data(&item.value)?,
+                origin: item.value.span,
+            });
         }
     }
     Ok(items)

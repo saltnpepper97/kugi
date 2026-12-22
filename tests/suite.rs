@@ -82,10 +82,10 @@ fn formats_once(case: &Path) -> Result<(), String> {
                 .is_some_and(|extension| extension == "kugi")
             {
                 let name = path.to_str().unwrap();
-                if let Ok(once) = format(name, &fs::read(&path).unwrap()) {
-                    if format(name, once.as_bytes()).ok().as_ref() != Some(&once) {
-                        return Err(format!("formatting {} twice changes it", path.display()));
-                    }
+                if let Ok(once) = format(name, &fs::read(&path).unwrap())
+                    && format(name, once.as_bytes()).ok().as_ref() != Some(&once)
+                {
+                    return Err(format!("formatting {} twice changes it", path.display()));
                 }
             }
         }

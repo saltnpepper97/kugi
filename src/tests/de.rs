@@ -21,7 +21,8 @@ fn read<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, String> {
             .map_or(String::new(), |hint| format!(" | {hint}"));
         format!(
             "{} {line}: {}{hint}",
-            failed.error.code(), failed.error.message()
+            failed.error.code(),
+            failed.error.message()
         )
     })
 }
