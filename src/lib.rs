@@ -10,6 +10,7 @@ mod config;
 #[cfg(feature = "serde")]
 mod de;
 mod error;
+mod fmt;
 mod lexer;
 mod limits;
 mod load;
@@ -20,6 +21,7 @@ mod text;
 mod value;
 
 pub use config::{Config, Data, Item, PathError, PathErrorKind, Table};
+pub use fmt::{WIDTH, format};
 pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use limits::Limits;

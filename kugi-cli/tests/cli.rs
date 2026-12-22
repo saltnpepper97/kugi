@@ -92,3 +92,17 @@ fn get_prints_one_value() {
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile"]).1, "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n");
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.work"]).2, "kugi: profile.work is not set\n  = hint: the only label under profile is gaming\n");
 }
+
+// fmt rewrites only when something changes, and --check never writes.
+#[test]
+fn fmt_rewrites_files_in_the_standard_layout() {
+    let folder = Folder::new("fmt", &[("messy.kugi", ":: version 1\ndebounce   5s\n"), ("bad.kugi", ":: version 1\ndebounce 5M\n")]);
+    let messy = folder.0.join("messy.kugi");
+    assert_eq!(folder.kugi(&["fmt", "--check", "messy.kugi"]), (1, String::from("messy.kugi is not formatted\n"), String::new()));
+    assert_eq!(fs::read_to_string(&messy).unwrap(), ":: version 1\ndebounce   5s\n");
+    assert_eq!(folder.kugi(&["fmt", "messy.kugi"]).1, "formatted messy.kugi\n");
+    assert_eq!(fs::read_to_string(&messy).unwrap(), ":: version 1\n\ndebounce 5s\n");
+    assert_eq!(folder.kugi(&["fmt", "--check", "messy.kugi"]), (0, String::from("messy.kugi is formatted\n"), String::new()));
+    assert_eq!(folder.kugi(&["fmt", "bad.kugi"]).0, 1);
+    assert_eq!(fs::read_to_string(folder.0.join("bad.kugi")).unwrap(), ":: version 1\ndebounce 5M\n");
+}
