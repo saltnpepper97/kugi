@@ -14,14 +14,14 @@ fn read<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, String> {
     let loaded =
         load(&files, "/app.kugi", &Options::default()).map_err(|failed| format!("{failed}"))?;
     loaded.deserialize::<T>().map_err(|failed| {
-        let line = failed.sources.position(failed.error.primary.span).line;
+        let line = failed.sources.position(failed.error.primary().span).line;
         let hint = failed
             .error
-            .hint
+            .hint()
             .map_or(String::new(), |hint| format!(" | {hint}"));
         format!(
             "{} {line}: {}{hint}",
-            failed.error.code, failed.error.message
+            failed.error.code(), failed.error.message()
         )
     })
 }

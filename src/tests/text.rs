@@ -9,8 +9,8 @@ fn read(bytes: &[u8]) -> (Sources, Result<crate::FileId, Error>) {
 fn encoding_error_at(bytes: &[u8]) -> Position {
     let (sources, result) = read(bytes);
     let error = result.unwrap_err();
-    assert_eq!(error.code, Code::Encoding);
-    sources.position(error.primary.span)
+    assert_eq!(error.code(), Code::Encoding);
+    sources.position(error.primary().span)
 }
 
 #[test]

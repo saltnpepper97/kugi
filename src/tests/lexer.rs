@@ -17,7 +17,7 @@ fn lex_error(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
     let error = tokenize(&sources, file).unwrap_err();
-    let at = sources.position(error.primary.span);
+    let at = sources.position(error.primary().span);
     (error, at)
 }
 
@@ -59,7 +59,7 @@ fn keys_are_lowercase_kebab_case() {
         "lock-Screen",
     ] {
         let (error, at) = lex_error(word);
-        assert_eq!(error.code, Code::Syntax, "{word}");
+        assert_eq!(error.code(), Code::Syntax, "{word}");
         assert_eq!(at, Position { line: 1, column: 1 }, "{word}");
     }
 }
@@ -67,7 +67,7 @@ fn keys_are_lowercase_kebab_case() {
 #[test]
 fn stray_characters_are_syntax_errors() {
     let (error, at) = lex_error("monitor-media true\nlog-level = warn");
-    assert_eq!(error.code, Code::Syntax);
+    assert_eq!(error.code(), Code::Syntax);
     assert_eq!(
         at,
         Position {
@@ -119,7 +119,7 @@ fn bad_strings_are_syntax_errors() {
     ];
     for (text, line, column) in cases {
         let (error, at) = lex_error(text);
-        assert_eq!(error.code, Code::Syntax, "{text:?}");
+        assert_eq!(error.code(), Code::Syntax, "{text:?}");
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
 }
@@ -141,7 +141,7 @@ fn colors_are_one_token() {
         assert_eq!(lex(color), [(TokenKind::Color, color)]);
     }
     let (error, at) = lex_error("debounce 5s # wait first");
-    assert_eq!(error.code, Code::Syntax);
+    assert_eq!(error.code(), Code::Syntax);
     assert_eq!(
         at,
         Position {

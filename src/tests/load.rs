@@ -80,11 +80,11 @@ fn loaded(files: &MemoryFiles, options: &Options) -> Loaded {
 fn failure(files: &MemoryFiles, options: &Options) -> String {
     let failed = load(files, "/etc/app/main.kugi", options).expect_err("the load should fail");
     let (error, sources) = (&failed.error, &failed.sources);
-    let line = sources.position(error.primary.span).line;
+    let line = sources.position(error.primary().span).line;
     format!(
         "{} {}:{line}",
-        error.code,
-        sources.name(error.primary.span.file)
+        error.code(),
+        sources.name(error.primary().span.file)
     )
 }
 
@@ -147,7 +147,7 @@ fn a_missing_include_is_an_error_unless_it_is_optional() {
     .unwrap_err()
     .error;
     assert_eq!(
-        format!("{} {}", error.code, error.message),
+        format!("{} {}", error.code(), error.message()),
         "include-missing /etc/app/main.kugi doesn't exist"
     );
 }

@@ -120,13 +120,13 @@ fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
         }
         (Err(failed), None, Some(expected)) => {
             let (error, sources) = (&failed.error, &failed.sources);
-            let file = sources.name(error.primary.span.file);
+            let file = sources.name(error.primary().span.file);
             let file = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
-            let line = sources.position(error.primary.span).line;
-            let actual = format!("{} {file}:{line}", error.code);
+            let line = sources.position(error.primary().span).line;
+            let actual = format!("{} {file}:{line}", error.code());
             let matches = match lines {
                 true => actual == expected.trim(),
-                false => expected.split_whitespace().next() == Some(error.code.name()),
+                false => expected.split_whitespace().next() == Some(error.code().name()),
             };
             if matches {
                 Ok(())

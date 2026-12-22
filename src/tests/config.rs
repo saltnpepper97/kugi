@@ -56,7 +56,7 @@ fn layered_text(files: &[&str]) -> String {
 }
 
 fn layered_error(files: &[&str]) -> Code {
-    layered(files).unwrap_err().code
+    layered(files).unwrap_err().code()
 }
 
 // The app never sees switched-off config.

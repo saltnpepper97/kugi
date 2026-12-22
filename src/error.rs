@@ -3,6 +3,7 @@
 //! The code and the line are part of the language: every implementation
 //! reports the same ones. Messages are plain wording and may improve.
 
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -135,51 +136,82 @@ impl fmt::Display for Severity {
 }
 
 /// A problem in a file, with its fixed code and where it is.
+///
+/// The details live behind one box, so a `Result` that holds an error
+/// is no bigger than its value, and an error is read through methods so
+/// it can grow without breaking apps.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Error {
-    /// Whether the problem stops the load.
-    pub severity: Severity,
-    /// The fixed code.
-    pub code: Code,
-    /// One plain sentence: lowercase, no full stop.
-    pub message: String,
-    /// Where the problem is.
-    pub primary: Label,
-    /// Other places that explain it, such as a first definition.
-    pub related: Vec<Label>,
-    /// One fix worth suggesting, if there is one.
-    pub hint: Option<String>,
+pub struct Error(Box<Details>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Details {
+    severity: Severity,
+    code: Code,
+    message: String,
+    primary: Label,
+    related: Vec<Label>,
+    hint: Option<String>,
 }
 
 impl Error {
     /// An error with no related labels or hint.
     pub fn new(code: Code, message: impl Into<String>, primary: Label) -> Self {
-        Self {
+        Self(Box::new(Details {
             severity: Severity::Error,
             code,
             message: message.into(),
             primary,
             related: Vec::new(),
             hint: None,
-        }
+        }))
     }
 
     /// Adds a label for a related place, such as an earlier definition.
     pub fn with_related(mut self, label: Label) -> Self {
-        self.related.push(label);
+        self.0.related.push(label);
         self
     }
 
     /// Adds a hint that says how to fix the problem.
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
+        self.0.hint = Some(hint.into());
         self
     }
 
     /// The same problem, reported as a warning.
     pub fn as_warning(mut self) -> Self {
-        self.severity = Severity::Warning;
+        self.0.severity = Severity::Warning;
         self
+    }
+
+    /// Whether the problem stops the load.
+    pub fn severity(&self) -> Severity {
+        self.0.severity
+    }
+
+    /// The fixed code.
+    pub fn code(&self) -> Code {
+        self.0.code
+    }
+
+    /// One plain sentence: lowercase, no full stop.
+    pub fn message(&self) -> &str {
+        &self.0.message
+    }
+
+    /// Where the problem is.
+    pub fn primary(&self) -> &Label {
+        &self.0.primary
+    }
+
+    /// Other places that explain it, such as a first definition.
+    pub fn related(&self) -> &[Label] {
+        &self.0.related
+    }
+
+    /// One fix worth suggesting, if there is one.
+    pub fn hint(&self) -> Option<&str> {
+        self.0.hint.as_deref()
     }
 
     /// The one-line form, `file:line:column: error[code]: message`, or
@@ -199,7 +231,7 @@ struct OneLine<'a> {
 
 impl fmt::Display for OneLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let span = self.error.primary.span;
+        let span = self.error.primary().span;
         let at = self.sources.position(span);
         write!(
             f,
@@ -207,9 +239,9 @@ impl fmt::Display for OneLine<'_> {
             self.sources.name(span.file),
             at.line,
             at.column,
-            self.error.severity,
-            self.error.code,
-            self.error.message,
+            self.error.severity(),
+            self.error.code(),
+            self.error.message(),
         )
     }
 }

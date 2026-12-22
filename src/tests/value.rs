@@ -9,7 +9,7 @@ fn value(text: &str) -> Result<Value, (Error, Position)> {
     let file = sources.add("test.kugi", text);
     let token = tokenize(&sources, file).unwrap()[0];
     read(&sources, token).map_err(|error| {
-        let at = sources.position(error.primary.span);
+        let at = sources.position(error.primary().span);
         (error, at)
     })
 }
@@ -22,7 +22,7 @@ fn string(text: &str) -> Value {
 fn assert_errors(code: Code, cases: &[(&str, usize)]) {
     for &(text, column) in cases {
         let (error, at) = value(text).expect_err(text);
-        assert_eq!(error.code, code, "{text}");
+        assert_eq!(error.code(), code, "{text}");
         assert_eq!(at, Position { line: 1, column }, "{text}");
     }
 }
@@ -103,11 +103,11 @@ fn multiline_lines_must_match_the_closing_indentation() {
         ("  one\n\ttwo", "  "),
     ] {
         let (error, at) = value(&multiline(body, indent)).expect_err(body);
-        assert_eq!(error.code, Code::Syntax, "{body:?}");
+        assert_eq!(error.code(), Code::Syntax, "{body:?}");
         assert_eq!(at, Position { line: 3, column: 1 }, "{body:?}");
     }
     let (error, at) = value(&multiline("  ok\n  bad \\q", "  ")).unwrap_err();
-    assert_eq!(error.code, Code::BadEscape);
+    assert_eq!(error.code(), Code::BadEscape);
     assert_eq!(at, Position { line: 3, column: 7 });
 }
 
@@ -278,9 +278,9 @@ fn durations_and_sizes_fit_in_64_bits() {
 fn wrong_case_units_name_the_right_unit() {
     for (text, unit) in [("5M", "m"), ("5MS", "ms"), ("5kb", "KB"), ("5gib", "GiB")] {
         let (error, _) = value(text).expect_err(text);
-        assert_eq!(error.code, Code::BadUnit, "{text}");
+        assert_eq!(error.code(), Code::BadUnit, "{text}");
         let hint = alloc::format!("units are case-sensitive, so write {unit}");
-        assert_eq!(error.hint.as_deref(), Some(hint.as_str()), "{text}");
+        assert_eq!(error.hint(), Some(hint.as_str()), "{text}");
     }
 }
 

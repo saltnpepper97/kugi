@@ -41,22 +41,25 @@ impl Error {
     pub fn report(&self, sources: &Sources, style: Style) -> String {
         let paint = Paint { style };
         let mut out = String::new();
-        let (severity_color, primary_color) = match self.severity {
+        let (severity_color, primary_color) = match self.severity() {
             Severity::Error => (RED, RED),
             Severity::Warning => (YELLOW, YELLOW),
         };
         let _ = writeln!(
             out,
             "{}{}",
-            paint.wrap(&format!("{}[{}]", self.severity, self.code), severity_color),
-            paint.wrap(&format!(": {}", self.message), BOLD),
+            paint.wrap(
+                &format!("{}[{}]", self.severity(), self.code()),
+                severity_color
+            ),
+            paint.wrap(&format!(": {}", self.message()), BOLD),
         );
 
         // Labels by file, the main file first, then files as related labels
         // first name them.
-        let mut labels: Vec<(&Label, bool)> = Vec::with_capacity(1 + self.related.len());
-        labels.push((&self.primary, true));
-        labels.extend(self.related.iter().map(|label| (label, false)));
+        let mut labels: Vec<(&Label, bool)> = Vec::with_capacity(1 + self.related().len());
+        labels.push((self.primary(), true));
+        labels.extend(self.related().iter().map(|label| (label, false)));
         let mut files: Vec<FileId> = Vec::new();
         for (label, _) in &labels {
             if !files.contains(&label.span.file) {
@@ -81,7 +84,7 @@ impl Error {
                 .collect();
             here.sort_by_key(|(label, _)| label.span.start);
             let first = if index == 0 {
-                self.primary.span
+                self.primary().span
             } else {
                 here[0].0.span
             };
@@ -145,7 +148,7 @@ impl Error {
             }
         }
 
-        if let Some(hint) = &self.hint {
+        if let Some(hint) = &self.hint() {
             gutter(&mut out, None);
             out.push('\n');
             let _ = writeln!(out, "{:width$} {} {hint}", "", paint.wrap("= hint:", BOLD));

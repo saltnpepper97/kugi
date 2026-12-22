@@ -92,5 +92,5 @@ fn comments_stay_where_they_belong() {
 #[test]
 fn files_that_arent_kugi_are_not_changed() {
     let failed = format("test.kugi", b":: version 1\ndebounce 5M").unwrap_err();
-    assert_eq!(failed.error.code, crate::Code::BadUnit);
+    assert_eq!(failed.error.code(), crate::Code::BadUnit);
 }

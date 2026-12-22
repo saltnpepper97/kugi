@@ -40,10 +40,10 @@ fn warnings(text: &str) -> Vec<(Code, Position)> {
         .warnings
         .iter()
         .map(|warning| {
-            assert_eq!(warning.severity, crate::Severity::Warning);
-            let at = sources.position(warning.primary.span);
+            assert_eq!(warning.severity(), crate::Severity::Warning);
+            let at = sources.position(warning.primary().span);
             (
-                warning.code,
+                warning.code(),
                 Position {
                     line: at.line - 1,
                     ..at
@@ -57,7 +57,7 @@ fn parse_exact_err(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
     let error = parse(&sources, file, &Limits::default()).expect_err(text);
-    let at = sources.position(error.primary.span);
+    let at = sources.position(error.primary().span);
     (error, at)
 }
 
@@ -65,7 +65,7 @@ fn parse_exact_err(text: &str) -> (Error, Position) {
 fn assert_errors(code: Code, cases: &[(&str, usize, usize)]) {
     for &(text, line, column) in cases {
         let (error, at) = parse_err(text);
-        assert_eq!(error.code, code, "{text:?}");
+        assert_eq!(error.code(), code, "{text:?}");
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
 }
@@ -341,7 +341,7 @@ fn version_line_rules_are_bad_version_errors() {
     ];
     for (text, line, column) in cases {
         let (error, at) = parse_exact_err(text);
-        assert_eq!(error.code, Code::BadVersion, "{text:?}");
+        assert_eq!(error.code(), Code::BadVersion, "{text:?}");
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
     // Comments and blank lines may come before it.
@@ -426,12 +426,9 @@ fn a_key_appears_once_per_block() {
 #[test]
 fn duplicate_key_points_at_both_definitions() {
     let (error, _) = parse_err("dpms { }\ndpms { }");
-    assert_eq!(error.message, "dpms is defined twice");
-    assert_eq!(error.related.len(), 1);
-    assert_eq!(
-        error.hint.as_deref(),
-        Some("merge them, or switch one off with --")
-    );
+    assert_eq!(error.message(), "dpms is defined twice");
+    assert_eq!(error.related().len(), 1);
+    assert_eq!(error.hint(), Some("merge them, or switch one off with --"));
 }
 
 #[test]
@@ -500,7 +497,7 @@ fn errors_are_reported_in_file_order() {
     );
     let (error, at) = parse_exact_err("dpms {\n  timeout 5M\n}");
     assert_eq!(
-        (error.code, at),
+        (error.code(), at),
         (Code::BadVersion, Position { line: 1, column: 1 })
     );
 
@@ -534,7 +531,7 @@ fn blocks_and_lists_nest_up_to_the_limit() {
 #[test]
 fn deep_input_stops_at_the_limit() {
     let (error, _) = parse_err(&format!("a {}", "[".repeat(1_000_000)));
-    assert_eq!(error.code, Code::Limit);
+    assert_eq!(error.code(), Code::Limit);
 }
 
 #[test]
@@ -546,7 +543,7 @@ fn apps_can_change_the_nesting_limit() {
         ..Limits::default()
     };
     assert_eq!(
-        parse(&sources, file, &limits).unwrap_err().code,
+        parse(&sources, file, &limits).unwrap_err().code(),
         Code::Limit
     );
 }
