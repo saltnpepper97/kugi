@@ -19,3 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   text on the next line. Control characters other than tab can't be
   written directly in a string.
 - A `#` comment is a `syntax` error with a hint to use `//`.
+- Strings read the escapes `\"`, `\\`, `\n`, `\t` and `\u{…}`; raw
+  strings read none. A bad escape is a `bad-escape` error that points at
+  the escape, and `\u{0}` is refused so every string fits in C.
+- Only `true` and `false` are booleans. Any other unquoted word, such as
+  `no`, is a choice.

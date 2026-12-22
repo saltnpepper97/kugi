@@ -8,10 +8,12 @@ mod error;
 mod lexer;
 mod source;
 mod text;
+mod value;
 
 pub use error::{Code, Error, Label};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use source::{FileId, Position, Sources, Span};
+pub use value::Value;
 
 #[cfg(test)]
 mod tests;
