@@ -13,7 +13,8 @@ use crate::error::{Code, Error, Label};
 use crate::lexer::{Token, TokenKind, tokenize};
 use crate::source::{FileId, Sources, Span};
 use crate::value;
-use syntax::{Document, Entry, Key, Node, NodeKind, Statement};
+use crate::value::Value;
+use syntax::{Document, Entry, Key, Label as EntryLabel, Node, NodeKind, Statement};
 
 /// Parses one file into its syntax tree.
 pub fn parse(sources: &Sources, file: FileId) -> Result<Document, Error> {
@@ -54,15 +55,17 @@ impl Parser<'_> {
         Ok(Document { entries })
     }
 
-    /// A key followed by its value.
+    /// A key, an optional label, then a value.
     fn statement(&mut self) -> Result<Statement, Error> {
         let token = self.expect_key()?;
         let key = Key {
             name: String::from(self.text_of(token)),
             span: token.span,
         };
-        let value = self.value(&key)?;
-        Ok(Statement { key, value })
+        let label = self.label(&key)?;
+        let before_value = label.as_ref().map_or(key.span, |label| label.span);
+        let value = self.value(&key, before_value)?;
+        Ok(Statement { key, label, value })
     }
 
     fn expect_key(&mut self) -> Result<Token, Error> {
@@ -75,32 +78,48 @@ impl Parser<'_> {
         }
     }
 
-    /// The value after `key`, which must be separated from it by a space
-    /// unless the value starts with punctuation.
-    fn value(&mut self, key: &Key) -> Result<Node, Error> {
+    /// A quoted string after a key is a label when a value follows it on
+    /// the same line. Otherwise it is the value itself.
+    fn label(&mut self, key: &Key) -> Result<Option<EntryLabel>, Error> {
+        let Some(token) = self.peek() else {
+            return Ok(None);
+        };
+        let quoted = matches!(token.kind, TokenKind::String | TokenKind::RawString);
+        let value_follows = self.peek_at(1).is_some_and(|next| starts_value(next.kind));
+        if !quoted || !value_follows {
+            return Ok(None);
+        }
+        self.check_space(key, key.span, token)?;
+        self.at += 1;
+        let Value::String(text) = value::read(self.sources, token)? else {
+            unreachable!("string tokens read as strings");
+        };
+        Ok(Some(EntryLabel {
+            text,
+            span: token.span,
+        }))
+    }
+
+    /// The value after `before`, which ends the key or its label.
+    fn value(&mut self, key: &Key, before: Span) -> Result<Node, Error> {
         let Some(token) = self.peek() else {
             return Err(self.missing_value(key));
         };
-        if matches!(token.kind, TokenKind::Newline | TokenKind::Comment) {
+        let ends_statement = matches!(
+            token.kind,
+            TokenKind::Newline
+                | TokenKind::Comment
+                | TokenKind::Comma
+                | TokenKind::RightBrace
+                | TokenKind::RightBracket
+        );
+        if ends_statement {
             return Err(self.missing_value(key));
         }
-        let starts_with_punctuation = matches!(
-            token.kind,
-            TokenKind::LeftBrace | TokenKind::LeftBracket | TokenKind::Plus
-        );
-        if token.span.start == key.span.end && !starts_with_punctuation {
-            return Err(syntax(
-                Span::new(self.file, key.span.start, token.span.end),
-                format!("{} needs a space before its value", key.name),
-            ));
-        }
+        self.check_space(key, before, token)?;
         match token.kind {
-            TokenKind::Word
-            | TokenKind::Number
-            | TokenKind::Color
-            | TokenKind::String
-            | TokenKind::RawString
-            | TokenKind::MultilineString => {
+            TokenKind::LeftBrace => self.block(),
+            kind if starts_value(kind) => {
                 self.at += 1;
                 Ok(Node {
                     kind: NodeKind::Scalar(value::read(self.sources, token)?),
@@ -112,6 +131,75 @@ impl Parser<'_> {
                     .with_hint("write 5, not +5"))
             }
             _ => Err(self.unexpected(Some(token), "expected a value")),
+        }
+    }
+
+    /// A key and what follows it need a space between them, unless what
+    /// follows starts with punctuation.
+    fn check_space(&self, key: &Key, before: Span, token: Token) -> Result<(), Error> {
+        let punctuation = matches!(
+            token.kind,
+            TokenKind::LeftBrace | TokenKind::LeftBracket | TokenKind::Plus
+        );
+        if token.span.start == before.end && !punctuation {
+            return Err(syntax(
+                Span::new(self.file, before.start, token.span.end),
+                format!("{} needs a space before its value", key.name),
+            ));
+        }
+        Ok(())
+    }
+
+    /// `{`, then statements separated by commas or new lines, then `}`.
+    /// One trailing comma is allowed.
+    fn block(&mut self) -> Result<Node, Error> {
+        let open = self.bump();
+        let mut entries = Vec::new();
+        loop {
+            let Some(token) = self.peek() else {
+                return Err(syntax(open.span, String::from("block is not closed"))
+                    .with_hint("close it with }"));
+            };
+            match token.kind {
+                TokenKind::Newline => self.at += 1,
+                TokenKind::Comment => {
+                    entries.push(Entry::Comment(token.span));
+                    self.at += 1;
+                }
+                TokenKind::RightBrace => {
+                    self.at += 1;
+                    return Ok(Node {
+                        kind: NodeKind::Block(entries),
+                        span: Span::new(self.file, open.span.start, token.span.end),
+                    });
+                }
+                _ => {
+                    entries.push(Entry::Statement(self.statement()?));
+                    self.after_entry(open)?;
+                }
+            }
+        }
+    }
+
+    /// After an entry in a block: a comma, the end of the line, or the
+    /// closing bracket.
+    fn after_entry(&mut self, open: Token) -> Result<(), Error> {
+        match self.peek() {
+            Some(token) if token.kind == TokenKind::Comma => {
+                self.at += 1;
+                Ok(())
+            }
+            Some(token)
+                if matches!(
+                    token.kind,
+                    TokenKind::Newline | TokenKind::Comment | TokenKind::RightBrace
+                ) =>
+            {
+                Ok(())
+            }
+            None => Err(syntax(open.span, String::from("block is not closed"))
+                .with_hint("close it with }")),
+            found => Err(self.unexpected(found, "expected a comma or the end of the line")),
         }
     }
 
@@ -127,6 +215,12 @@ impl Parser<'_> {
             .with_hint("start a new line instead of using a comma")),
             found => Err(self.unexpected(found, "expected the end of the line")),
         }
+    }
+
+    fn bump(&mut self) -> Token {
+        let token = self.tokens[self.at];
+        self.at += 1;
+        token
     }
 
     fn peek(&self) -> Option<Token> {
@@ -168,6 +262,21 @@ impl Parser<'_> {
             _ => String::from(self.text_of(token)),
         }
     }
+}
+
+/// Whether a token of this kind can start a value.
+fn starts_value(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Word
+            | TokenKind::Number
+            | TokenKind::Color
+            | TokenKind::String
+            | TokenKind::RawString
+            | TokenKind::MultilineString
+            | TokenKind::LeftBrace
+            | TokenKind::LeftBracket
+    )
 }
 
 fn syntax(span: Span, message: String) -> Error {

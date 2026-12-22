@@ -21,16 +21,25 @@ pub enum Entry {
     Comment(Span),
 }
 
-/// A key and what it is set to.
+/// A key, its label if it has one, and what it is set to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Statement {
     pub key: Key,
+    pub label: Option<Label>,
     pub value: Node,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Key {
     pub name: String,
+    pub span: Span,
+}
+
+/// The quoted name of one entry in a group, like `"gaming"` in
+/// `profile "gaming" { … }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    pub text: String,
     pub span: Span,
 }
 
@@ -45,4 +54,6 @@ pub struct Node {
 pub enum NodeKind {
     /// A value written as one token.
     Scalar(Value),
+    /// `{ … }` and its entries, in the order they were written.
+    Block(Vec<Entry>),
 }

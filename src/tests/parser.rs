@@ -1,8 +1,9 @@
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::syntax::{Document, Entry, NodeKind};
-use crate::{Code, Error, Position, Sources, Value, parse};
+use crate::{Code, Error, Position, Sources, parse};
 
 fn parse_ok(text: &str) -> Document {
     let mut sources = Sources::new();
@@ -27,30 +28,38 @@ fn assert_errors(code: Code, cases: &[(&str, usize, usize)]) {
     }
 }
 
-/// The top-level settings of a document as key and scalar value.
-fn settings(document: &Document) -> Vec<(&str, &Value)> {
-    document
-        .entries
-        .iter()
-        .filter_map(|entry| match entry {
-            Entry::Statement(statement) => match &statement.value.kind {
-                NodeKind::Scalar(value) => Some((statement.key.name.as_str(), value)),
-            },
-            Entry::Comment(_) => None,
-        })
-        .collect()
+/// The statements of `entries` as text, without spans or comments:
+/// `key "label" value`, with blocks in braces and `; ` between entries.
+fn shape(entries: &[Entry]) -> String {
+    let mut out = Vec::new();
+    for entry in entries {
+        let Entry::Statement(statement) = entry else { continue };
+        let mut text = statement.key.name.clone();
+        if let Some(label) = &statement.label {
+            text += &format!(" {:?}", label.text);
+        }
+        text += &format!(" {}", node(&statement.value.kind));
+        out.push(text);
+    }
+    out.join("; ")
+}
+
+fn node(kind: &NodeKind) -> String {
+    match kind {
+        NodeKind::Scalar(value) => format!("{value:?}"),
+        NodeKind::Block(entries) => format!("{{{}}}", shape(entries)),
+    }
+}
+
+fn parse_shape(text: &str) -> String {
+    shape(&parse_ok(text).entries)
 }
 
 #[test]
 fn top_level_settings_are_one_per_line() {
-    let document = parse_ok("// idle\nmonitor-media true\n\ndebounce 5s // wait\nmessage \"hi\"\n");
     assert_eq!(
-        settings(&document),
-        [
-            ("monitor-media", &Value::Boolean(true)),
-            ("debounce", &Value::Duration(5_000)),
-            ("message", &Value::String(String::from("hi"))),
-        ],
+        parse_shape("// idle\nmonitor-media true\n\ndebounce 5s // wait\nmessage \"hi\"\n"),
+        r#"monitor-media Boolean(true); debounce Duration(5000); message String("hi")"#,
     );
 }
 
@@ -66,6 +75,42 @@ fn malformed_settings_are_syntax_errors() {
             ("debounce 5s 10s", 1, 13),  // two values
             ("timeout +5", 1, 9),        // leading +
             ("5s", 1, 1),                // no key
+        ],
+    );
+}
+
+// A block means the same on one line or many.
+#[test]
+fn blocks_nest_on_one_line_or_many() {
+    let one_line = parse_shape("lock-screen { timeout 5m, notify { before 10s, }, }");
+    let many = parse_shape("lock-screen {\n  timeout 5m\n  // soon\n  notify {\n    before 10s\n  }\n}");
+    assert_eq!(one_line, "lock-screen {timeout Duration(300000); notify {before Duration(10000)}}");
+    assert_eq!(one_line, many);
+    assert_eq!(parse_shape("empty {}"), "empty {}");
+}
+
+// After a key and a quoted string, a value on the same line makes the
+// string a label.
+#[test]
+fn a_string_followed_by_a_value_is_a_label() {
+    assert_eq!(
+        parse_shape("bind \"Super+q\" close\nprofile 'gaming' { debounce 1s }\nmessage \"hi\""),
+        r#"bind "Super+q" Choice("close"); profile "gaming" {debounce Duration(1000)}; message String("hi")"#,
+    );
+}
+
+#[test]
+fn malformed_blocks_are_syntax_errors() {
+    assert_errors(
+        Code::Syntax,
+        &[
+            ("a { b 1,, }", 1, 9),     // two commas
+            ("a { , }", 1, 5),         // comma with no entry
+            ("a { b 1 c 2 }", 1, 9),   // no separator
+            ("a { b 1", 1, 3),         // not closed
+            ("a {\n  b 1\n", 1, 3),   // not closed at the end of the file
+            ("bind \"x\"close", 1, 6), // no space after the label
+            ("a { b }", 1, 5),         // b has no value
         ],
     );
 }
