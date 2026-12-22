@@ -30,13 +30,21 @@ pub enum TokenKind {
     MultilineString,
     /// `//` up to the end of its line, without the newline.
     Comment,
+    /// The end of a line.
     Newline,
+    /// `{`
     LeftBrace,
+    /// `}`
     RightBrace,
+    /// `[`
     LeftBracket,
+    /// `]`
     RightBracket,
+    /// `,`
     Comma,
+    /// `+`
     Plus,
+    /// `?`, as in `include?`.
     Question,
     /// `::`, which starts a directive.
     Directive,
@@ -47,7 +55,9 @@ pub enum TokenKind {
 /// A token and the text it covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Token {
+    /// What kind of token it is.
     pub kind: TokenKind,
+    /// The text the token covers.
     pub span: Span,
 }
 

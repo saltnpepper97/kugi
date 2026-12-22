@@ -18,6 +18,7 @@ use crate::value::Value;
 /// A loaded config.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Config {
+    /// The top-level settings.
     pub settings: Table,
 }
 
@@ -28,6 +29,7 @@ pub struct Table {
 }
 
 impl Table {
+    /// The item set for `key`, if any.
     pub fn get(&self, key: &str) -> Option<&Item> {
         self.entries
             .iter()
@@ -40,10 +42,12 @@ impl Table {
         self.entries.iter().map(|(name, item)| (name.as_str(), item))
     }
 
+    /// How many keys the table holds.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether the table holds no keys.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -64,15 +68,20 @@ impl Table {
 /// A value in the tree and where it was set.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
+    /// What the item holds.
     pub data: Data,
     /// The text that last set this value.
     pub origin: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+/// What an item holds.
 pub enum Data {
+    /// A single value.
     Value(Value),
+    /// A list of items.
     List(Vec<Item>),
+    /// A block of settings.
     Block(Table),
     /// Labeled entries, keyed by label in the order each first appeared.
     Labeled(Table),

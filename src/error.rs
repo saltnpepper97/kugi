@@ -96,15 +96,19 @@ impl fmt::Display for Code {
 /// A place in the source, with an optional note about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Label {
+    /// The text the label points at.
     pub span: Span,
+    /// What the label says, if anything.
     pub text: Option<String>,
 }
 
 impl Label {
+    /// A label at `span` with no text.
     pub fn new(span: Span) -> Self {
         Self { span, text: None }
     }
 
+    /// Gives the label text.
     pub fn with_text(mut self, text: impl Into<String>) -> Self {
         self.text = Some(text.into());
         self
@@ -114,6 +118,7 @@ impl Label {
 /// Whether a problem stops a file from loading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Severity {
+    /// A problem that stops the load.
     Error,
     /// Reported, but the file still loads. Problems inside switched-off
     /// config are warnings.
@@ -132,7 +137,9 @@ impl fmt::Display for Severity {
 /// A problem in a file, with its fixed code and where it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
+    /// Whether the problem stops the load.
     pub severity: Severity,
+    /// The fixed code.
     pub code: Code,
     /// One plain sentence: lowercase, no full stop.
     pub message: String,
@@ -145,6 +152,7 @@ pub struct Error {
 }
 
 impl Error {
+    /// An error with no related labels or hint.
     pub fn new(code: Code, message: impl Into<String>, primary: Label) -> Self {
         Self {
             severity: Severity::Error,
@@ -156,11 +164,13 @@ impl Error {
         }
     }
 
+    /// Adds a label for a related place, such as an earlier definition.
     pub fn with_related(mut self, label: Label) -> Self {
         self.related.push(label);
         self
     }
 
+    /// Adds a hint that says how to fix the problem.
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = Some(hint.into());
         self

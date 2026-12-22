@@ -30,6 +30,7 @@ const VERSION: i64 = 1;
 /// A parsed file and the warnings found in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parsed {
+    /// The file's syntax tree.
     pub document: Document,
     /// Problems inside switched-off config, which don't stop loading.
     pub warnings: Vec<Error>,

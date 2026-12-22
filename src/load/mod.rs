@@ -42,6 +42,7 @@ pub trait Files {
 /// Why a file couldn't be had.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileError {
+    /// The file or folder doesn't exist.
     NotFound,
     /// Any other problem, in words.
     Other(String),
@@ -50,6 +51,7 @@ pub enum FileError {
 /// What the app tells the loader.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// How far a load may go.
     pub limits: Limits,
     /// The folder `~/` stands for. Without one, a `~/` include is an error.
     pub home: Option<String>,
@@ -60,6 +62,7 @@ pub struct Options {
 /// A loaded config and what it took to load it.
 #[derive(Clone, Debug)]
 pub struct Loaded {
+    /// The merged config.
     pub config: Config,
     /// Problems inside switched-off config, which didn't stop the load.
     /// Draw one with `warning.report(&loaded.sources, style)`.
@@ -76,7 +79,9 @@ pub struct Loaded {
 /// A load that failed: the error and the files it points into.
 #[derive(Clone, Debug)]
 pub struct LoadError {
+    /// What went wrong.
     pub error: Error,
+    /// The text of every file read, which the error points into.
     pub sources: Sources,
 }
 

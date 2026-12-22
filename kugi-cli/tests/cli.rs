@@ -1,3 +1,5 @@
+//! Tests that run the kugi command the way scripts and people do.
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;

@@ -40,13 +40,16 @@ impl Part {
 /// Why a path couldn't be read, or why it names nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PathError {
+    /// Whether the path is written wrong or names nothing.
     pub kind: PathErrorKind,
+    /// What is wrong, in words.
     pub message: String,
     /// What would help, such as the labels that do exist.
     pub hint: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why a path names nothing.
 pub enum PathErrorKind {
     /// The path is written wrong, whatever the config holds.
     Malformed,

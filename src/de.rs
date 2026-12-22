@@ -71,7 +71,7 @@ pub fn from_file<T: DeserializeOwned>(path: &str) -> Result<T, LoadError> {
 /// knows which setting they are about, so the message may still need its
 /// setting's path, and its place in the file.
 #[derive(Debug)]
-pub struct Problem {
+pub(crate) struct Problem {
     code: Code,
     subject: Subject,
     message: String,
