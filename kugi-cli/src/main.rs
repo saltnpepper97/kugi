@@ -11,6 +11,8 @@ Usage: kugi <command> <file> [path]
 
 Commands:
   check <file>         Checks a file and its includes
+  fmt [--check] <file> Rewrites a file in the standard layout, or with
+                       --check, says whether it is in it
   eval <file>          Prints the merged result as JSON
   get <file> <path>    Prints one value, like profile.gaming.debounce
 
@@ -28,6 +30,8 @@ fn main() -> ExitCode {
         ["check", file] => check(file),
         ["eval", file] => eval(file),
         ["get", file, path] => get(file, path),
+        ["fmt", file] => fmt(file, false),
+        ["fmt", "--check", file] => fmt(file, true),
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -37,7 +41,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         [] => usage("a command is needed"),
-        [command @ ("check" | "eval" | "get"), ..] => usage(&format!("{command} takes different arguments")),
+        [command @ ("check" | "eval" | "get" | "fmt"), ..] => usage(&format!("{command} takes different arguments")),
         [command, ..] => usage(&format!("unknown command {command}")),
     }
 }
@@ -84,14 +88,53 @@ fn get(file: &str, path: &str) -> ExitCode {
     })
 }
 
+/// Formats one file, leaving its includes alone. With `check`, nothing is
+/// written, and a file that isn't formatted is a failure.
+fn fmt(file: &str, check: bool) -> ExitCode {
+    let bytes = match readable(file).and_then(|()| fs::read(file)) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("kugi: can't read {file}: {}", reason(&error));
+            return ExitCode::from(USAGE_ERROR);
+        }
+    };
+    let formatted = match kugi::format(file, &bytes) {
+        Ok(formatted) => formatted,
+        Err(failed) => {
+            eprintln!("{}", failed.report(style()));
+            return ExitCode::from(INVALID);
+        }
+    };
+    let unchanged = formatted.as_bytes() == bytes.as_slice();
+    match (check, unchanged) {
+        (_, true) => println!("{file} is formatted"),
+        (true, false) => {
+            println!("{file} is not formatted");
+            return ExitCode::from(INVALID);
+        }
+        (false, false) => {
+            if let Err(error) = fs::write(file, formatted) {
+                eprintln!("kugi: can't write {file}: {}", reason(&error));
+                return ExitCode::from(USAGE_ERROR);
+            }
+            println!("formatted {file}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Whether `file` is a file kugi can read.
+fn readable(file: &str) -> io::Result<()> {
+    fs::metadata(file).and_then(|metadata| match metadata.is_dir() {
+        true => Err(io::Error::from(io::ErrorKind::IsADirectory)),
+        false => fs::File::open(file).map(drop),
+    })
+}
+
 /// Loads `file` and hands the result to `done`, or draws the error on
 /// stderr.
 fn run(file: &str, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
-    let readable = fs::metadata(file).and_then(|metadata| match metadata.is_dir() {
-        true => Err(io::Error::from(io::ErrorKind::IsADirectory)),
-        false => fs::File::open(file).map(drop),
-    });
-    if let Err(error) = readable {
+    if let Err(error) = readable(file) {
         eprintln!("kugi: can't read {file}: {}", reason(&error));
         return ExitCode::from(USAGE_ERROR);
     }

@@ -153,3 +153,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep their text, so a file means the same after formatting, and
   formatting twice gives the same file as once. A block or list keeps
   the form it was written in unless one line passes 100 characters.
+- `kugi fmt <file>` rewrites a file in the standard layout, and
+  `kugi fmt --check <file>` exits 1 if it isn't in it, without writing.
