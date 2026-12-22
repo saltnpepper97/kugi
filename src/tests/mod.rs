@@ -2,6 +2,7 @@ mod config;
 #[cfg(feature = "serde")]
 mod de;
 mod error;
+mod fmt;
 mod lexer;
 mod load;
 mod parser;

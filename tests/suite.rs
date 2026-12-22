@@ -6,11 +6,14 @@
 //! Includes may read only from the case's own folder, and file names in
 //! errors are relative to it. JSON is compared by meaning, so spacing,
 //! key order and `1` against `1.0` don't matter.
+//!
+//! Every case also checks the formatter: formatting must not change what
+//! a file means, and formatting twice must give the same file as once.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kugi::{Options, StdFiles, load};
+use kugi::{FileError, Files, Options, StdFiles, format, load};
 use serde_json::Value as Json;
 
 #[test]
@@ -41,12 +44,59 @@ fn suite() {
 }
 
 fn run(case: &Path) -> Result<(), String> {
+    check(case, &StdFiles, true).and_then(|()| check(case, &Formatted, false)).and_then(|()| formats_once(case))
+}
+
+/// Files from the file system, each formatted as it is read. A file that
+/// can't be formatted is read as it is.
+struct Formatted;
+
+impl Files for Formatted {
+    fn read(&self, path: &str) -> Result<Vec<u8>, FileError> {
+        let bytes = StdFiles.read(path)?;
+        Ok(format(path, &bytes).map_or(bytes, String::into_bytes))
+    }
+
+    fn real_path(&self, path: &str) -> Result<String, FileError> {
+        StdFiles.real_path(path)
+    }
+
+    fn list(&self, folder: &str) -> Result<Vec<String>, FileError> {
+        StdFiles.list(folder)
+    }
+}
+
+/// Formatting each Kugi file in the case twice gives what formatting once
+/// does.
+fn formats_once(case: &Path) -> Result<(), String> {
+    let mut folders = vec![case.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "kugi") {
+                let name = path.to_str().unwrap();
+                if let Ok(once) = format(name, &fs::read(&path).unwrap()) {
+                    if format(name, once.as_bytes()).ok().as_ref() != Some(&once) {
+                        return Err(format!("formatting {} twice changes it", path.display()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Loads the case and compares the result with its answer. Formatting
+/// may move lines, so `lines` says whether error lines must match too.
+fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
     let folder = fs::canonicalize(case).unwrap().to_str().unwrap().to_owned();
     let options = Options {
         allowed: Some(vec![folder.clone()]),
         ..Options::default()
     };
-    let result = load(&StdFiles, &format!("{folder}/input.kugi"), &options);
+    let result = load(files, &format!("{folder}/input.kugi"), &options);
     let expected_json = fs::read_to_string(case.join("expected.json")).ok();
     let expected_error = fs::read_to_string(case.join("expected.error")).ok();
 
@@ -56,8 +106,10 @@ fn run(case: &Path) -> Result<(), String> {
             let actual: Json = serde_json::from_str(&loaded.config.to_json()).unwrap();
             if same(&actual, &expected) {
                 Ok(())
-            } else {
+            } else if lines {
                 Err(format!("got {actual}"))
+            } else {
+                Err(format!("formatting changed the meaning, to {actual}"))
             }
         }
         (Err(failed), None, Some(expected)) => {
@@ -66,10 +118,15 @@ fn run(case: &Path) -> Result<(), String> {
             let file = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
             let line = sources.position(error.primary.span).line;
             let actual = format!("{} {file}:{line}", error.code);
-            if actual == expected.trim() {
+            let matches = match lines {
+                true => actual == expected.trim(),
+                false => expected.split_whitespace().next() == Some(error.code.name()),
+            };
+            if matches {
                 Ok(())
             } else {
-                Err(format!("got {actual}, from {}", error.line(sources)))
+                let formatted = if lines { "" } else { "formatted, " };
+                Err(format!("{formatted}got {actual}, from {}", error.line(sources)))
             }
         }
         (Ok(_), None, Some(expected)) => Err(format!("loaded, but expected {}", expected.trim())),

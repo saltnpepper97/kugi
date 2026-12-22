@@ -147,3 +147,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   full path, under three codes for reading into app types: `bad-value`,
   `missing-key` and `unknown-key`. A number too large for its field is
   `out-of-range`.
+- `format` rewrites a file in the standard layout: two-space indent,
+  single spaces, `{ a 1, b 2 }` and `[1, 2]` on one line, one entry per
+  line otherwise, and single blank lines. Values, labels and comments
+  keep their text, so a file means the same after formatting, and
+  formatting twice gives the same file as once. A block or list keeps
+  the form it was written in unless one line passes 100 characters.
