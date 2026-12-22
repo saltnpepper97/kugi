@@ -28,7 +28,16 @@ reviewing changes.
 Use the simplest Rust design that meets the current need. Introduce
 abstractions when they solve a concrete problem. Keep dependencies flowing
 one way, user-facing settings configurable and each default in one place.
-Test changes where the behavior lives.
+
+## Testing
+
+Test as you go. Check each change while you make it, before you commit
+it, and test it where the behavior lives.
+
+Keep only the tests that must keep passing for the rest of development:
+rules from the spec, error codes, contracts callers rely on and bugs
+that were fixed. Delete checks that only proved a step worked. Test each
+rule once, and skip code with nothing to get wrong.
 
 ## Commits
 
