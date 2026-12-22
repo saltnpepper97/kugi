@@ -17,13 +17,13 @@ mod source;
 mod text;
 mod value;
 
-pub use config::{Config, Data, Item, Path, PathError, Table};
+pub use config::{Config, Data, Item, PathError, PathErrorKind, Table};
 pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use limits::Limits;
-pub use load::{FileError, Files, Loaded, Options, load};
+pub use load::{FileError, Files, LoadError, Loaded, Options, load};
 #[cfg(feature = "std")]
-pub use load::StdFiles;
+pub use load::{StdFiles, load_file};
 pub use report::Style;
 pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};

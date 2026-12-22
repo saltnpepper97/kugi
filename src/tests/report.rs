@@ -1,12 +1,10 @@
 use alloc::string::String;
 
 use super::MemoryFiles;
-use crate::{Options, Sources, Style, load};
+use crate::{Options, Style, load};
 
 fn report(files: &MemoryFiles, style: Style) -> String {
-    let mut sources = Sources::new();
-    let error = load(&mut sources, files, "/etc/app.kugi", &Options::default()).unwrap_err();
-    error.report(&sources, style)
+    load(files, "/etc/app.kugi", &Options::default()).unwrap_err().report(style)
 }
 
 fn plain(text: &str) -> String {
@@ -104,4 +102,12 @@ fn ansi_reports_are_plain_reports_with_color() {
     }
     stripped.push_str(rest);
     assert_eq!(stripped, report(&files, Style::Plain));
+}
+
+// Apps print a failed load with {}, so it must be the whole report.
+#[test]
+fn failed_loads_print_as_their_report() {
+    let files = MemoryFiles::default().with("/etc/app.kugi", ":: version 1\ndebounce 5M");
+    let failed = load(&files, "/etc/app.kugi", &Options::default()).unwrap_err();
+    assert_eq!(alloc::format!("{failed}\n"), failed.report(Style::Plain));
 }

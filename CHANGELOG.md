@@ -104,6 +104,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `StdFiles` loads from the file system, behind the default `std`
   feature. Without it, parsing and loading work in `no_std` through any
   `Files` the app provides.
+- `load_file` is the short way in: it loads from the file system with the
+  default options and `$HOME` as the home folder. A load keeps the files
+  it read, so a failed load prints as its full report with `{}`, and
+  `Config::get` takes a path as text, like `"profile.gaming.debounce"`.
 - `Config::to_json` writes the config as JSON by the spec's table:
   durations as whole milliseconds, sizes as whole bytes, percents as
   fractions, colors as lowercase `#rrggbbaa`, integers exactly and floats

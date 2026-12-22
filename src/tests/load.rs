@@ -4,7 +4,7 @@ use alloc::vec;
 
 use super::MemoryFiles;
 use crate::load::path::{NeedsHome, folder_of, is_inside, matches, resolve, wildcard};
-use crate::{Limits, Loaded, Options, Sources, load};
+use crate::{Limits, Loaded, Options, load};
 
 #[test]
 fn include_paths_resolve_from_the_including_folder() {
@@ -47,18 +47,17 @@ fn inside_means_inside_the_folder() {
 }
 
 fn loaded(files: &MemoryFiles, options: &Options) -> Loaded {
-    let mut sources = Sources::new();
-    match load(&mut sources, files, "/etc/app/main.kugi", options) {
+    match load(files, "/etc/app/main.kugi", options) {
         Ok(loaded) => loaded,
-        Err(error) => panic!("{}", error.line(&sources)),
+        Err(failed) => panic!("{failed}"),
     }
 }
 
 /// The error as `code file:line`, the way the suite's expected.error
 /// files write it.
 fn failure(files: &MemoryFiles, options: &Options) -> String {
-    let mut sources = Sources::new();
-    let error = load(&mut sources, files, "/etc/app/main.kugi", options).expect_err("the load should fail");
+    let failed = load(files, "/etc/app/main.kugi", options).expect_err("the load should fail");
+    let (error, sources) = (&failed.error, &failed.sources);
     let line = sources.position(error.primary.span).line;
     format!("{} {}:{line}", error.code, sources.name(error.primary.span.file))
 }
@@ -104,8 +103,7 @@ fn wildcards_skip_hidden_files_and_may_match_nothing() {
 fn a_missing_include_is_an_error_unless_it_is_optional() {
     let files = main_file(":: include? \"local.kugi\"\n:: include \"gone.kugi\"");
     assert_eq!(failure(&files, &Options::default()), "include-missing /etc/app/main.kugi:3");
-    let mut sources = Sources::new();
-    let error = load(&mut sources, &MemoryFiles::default(), "/etc/app/main.kugi", &Options::default()).unwrap_err();
+    let error = load(&MemoryFiles::default(), "/etc/app/main.kugi", &Options::default()).unwrap_err().error;
     assert_eq!(format!("{} {}", error.code, error.message), "include-missing /etc/app/main.kugi doesn't exist");
 }
 
