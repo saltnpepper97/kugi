@@ -12,6 +12,7 @@ mod lexer;
 mod limits;
 mod load;
 mod parser;
+mod report;
 mod source;
 mod text;
 mod value;
@@ -23,6 +24,7 @@ pub use limits::Limits;
 pub use load::{FileError, Files, Loaded, Options, load};
 #[cfg(feature = "std")]
 pub use load::StdFiles;
+pub use report::Style;
 pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};
 pub use value::{Color, Value};

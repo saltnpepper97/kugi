@@ -114,3 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   names the code, file and line, like `duplicate-key input.kugi:6`. It
   starts with a case for every error code and for the main loading
   rules, and other implementations can run it as it is.
+- `Error::report` draws an error or warning as a full report: the
+  message, each line it points at with `^` under the main place and `-`
+  under related ones, a section per file, and the hint. It is plain text
+  by default, or colored with `Style::Ansi` for terminals. Markers line
+  up after tabs and wide characters.

@@ -3,6 +3,7 @@ mod error;
 mod lexer;
 mod load;
 mod parser;
+mod report;
 mod source;
 #[cfg(all(feature = "std", unix))]
 mod std_files;
