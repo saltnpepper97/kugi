@@ -239,3 +239,30 @@ fn wrong_case_units_name_the_right_unit() {
         assert_eq!(error.hint.as_deref(), Some(hint.as_str()), "{text}");
     }
 }
+
+#[test]
+fn percents_are_fractions() {
+    let cases = [("80%", 0.8), ("80.5%", 0.805), ("12.5%", 0.125), ("0%", 0.0), ("150%", 1.5), ("1_000%", 10.0)];
+    for (text, fraction) in cases {
+        assert_eq!(value(text), Ok(Value::Percent(fraction)), "{text}");
+    }
+    assert_errors(Code::Syntax, &[("-5%", 1), ("5.%", 1), ("5x%", 1), ("05%", 1)]);
+}
+
+// Parsing 33.333 and dividing by 100 gives 0.33332999999999996, and 0.7
+// gives 0.006999999999999999. Every implementation must land on the float
+// nearest the written decimal, so the point is moved before parsing.
+#[test]
+fn percents_round_once() {
+    assert_eq!(value("33.333%"), Ok(Value::Percent(0.33333)));
+    assert_eq!(value("0.7%"), Ok(Value::Percent(0.007)));
+}
+
+#[test]
+fn colors_are_opaque_unless_alpha_is_written() {
+    use crate::Color;
+    let color = |red, green, blue, alpha| Ok(Value::Color(Color { red, green, blue, alpha }));
+    assert_eq!(value("#88c0d0"), color(0x88, 0xc0, 0xd0, 0xff));
+    assert_eq!(value("#88C0D0CC"), color(0x88, 0xc0, 0xd0, 0xcc));
+    assert_errors(Code::Syntax, &[("#fff", 1), ("#88c0d0c", 1), ("#88c0dz", 1)]);
+}

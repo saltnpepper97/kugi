@@ -38,3 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Unknown, missing, repeated and out-of-order units are `bad-unit` errors
   that point at the unit. A unit that is only wrong in case, like `5M`,
   gets a hint naming the right one.
+- Percents read as fractions, so `80.5%` is 0.805. They are never
+  negative and may be over 100.
+- Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
+  unless alpha is written.

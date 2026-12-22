@@ -9,11 +9,14 @@
     expect(dead_code, reason = "the parser reads values from its own step on")
 )]
 
+mod color;
 mod number;
 mod string;
 mod unit;
 
 use alloc::string::String;
+
+pub use color::Color;
 
 use crate::error::{Code, Error, Label};
 use crate::lexer::{Token, TokenKind};
@@ -31,6 +34,9 @@ pub enum Value {
     Duration(u64),
     /// Whole bytes, at most `i64::MAX`.
     Size(u64),
+    /// A fraction, so `80%` is 0.8. Never negative.
+    Percent(f64),
+    Color(Color),
     /// An unquoted word other than `true` or `false`, such as `warn`.
     Choice(String),
 }
@@ -46,6 +52,7 @@ pub(crate) fn read(sources: &Sources, token: Token) -> Result<Value, Error> {
             _ => Value::Choice(text.into()),
         }),
         TokenKind::Number => number::number(text, span),
+        TokenKind::Color => color::color(text, span).map(Value::Color),
         TokenKind::String => string::basic(text, span).map(Value::String),
         TokenKind::MultilineString => string::multiline(text, span).map(Value::String),
         TokenKind::RawString => Ok(Value::String(string::raw(text).into())),

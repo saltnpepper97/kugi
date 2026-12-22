@@ -17,7 +17,9 @@ pub(super) fn number(token: &str, span: Span) -> Result<Value, Error> {
         Some(body) => (true, body),
         None => (false, token),
     };
-    if let Some(radix) = radix_prefix(body) {
+    if let Some(number) = body.strip_suffix('%') {
+        percent(negative, number, token, span)
+    } else if let Some(radix) = radix_prefix(body) {
         based(negative, &body[2..], radix, token, span)
     } else if body.starts_with("0X") || body.starts_with("0O") {
         Err(syntax(span, format!("{token} is not a number"))
@@ -86,6 +88,34 @@ fn float(token: &str, body: &str, span: Span) -> Result<Value, Error> {
     // Rust's parse is correctly rounded, like every implementation's must be.
     match plain.parse::<f64>() {
         Ok(value) if value.is_finite() => Ok(Value::Float(value)),
+        _ => Err(Error::new(
+            Code::OutOfRange,
+            format!("{token} is too large for a float"),
+            Label::new(span),
+        )),
+    }
+}
+
+/// A percent as a fraction, so `80.5%` is 0.805. The decimal point is
+/// moved in the text and the result parsed once: dividing by 100 after
+/// parsing rounds twice and can land on a different float.
+fn percent(negative: bool, number: &str, token: &str, span: Span) -> Result<Value, Error> {
+    if negative {
+        return Err(syntax(span, format!("{token} is negative"))
+            .with_hint("percents are never negative"));
+    }
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    check_decimal(whole, token, span)?;
+    let point_ok = !number.contains('.')
+        || (!fraction.is_empty() && fraction.bytes().all(|b| b.is_ascii_digit()));
+    if !point_ok {
+        return Err(syntax(span, format!("{token} is not a number"))
+            .with_hint("write a percent like 80% or 12.5%"));
+    }
+    let digits: String = whole.chars().filter(|&c| c != '_').chain(fraction.chars()).collect();
+    let exact = format!("{digits}e-{}", fraction.len() + 2);
+    match exact.parse::<f64>() {
+        Ok(value) if value.is_finite() => Ok(Value::Percent(value)),
         _ => Err(Error::new(
             Code::OutOfRange,
             format!("{token} is too large for a float"),
