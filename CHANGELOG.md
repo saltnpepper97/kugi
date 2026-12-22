@@ -15,3 +15,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `encoding` errors that point at the first bad spot.
 - Keys are lowercase kebab-case. `lock_screen`, `LockScreen` and
   `lock--screen` are `syntax` errors with a hint showing the right form.
+- Strings close on the line they open, and `"""` strings start their
+  text on the next line. Control characters other than tab can't be
+  written directly in a string.

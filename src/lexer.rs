@@ -10,11 +10,19 @@ use alloc::vec::Vec;
 use crate::error::{Code, Error, Label};
 use crate::source::{FileId, Sources, Span};
 
+const TRIPLE_QUOTE: &str = "\"\"\"";
+
 /// What kind of text a token covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
     /// A key, choice, boolean or directive name, such as `lock-screen`.
     Word,
+    /// `"text"`, quotes included. Escapes are left as written.
+    String,
+    /// `'text'`, quotes included.
+    RawString,
+    /// From the opening `"""` to the closing one, both included.
+    MultilineString,
     /// `//` up to the end of its line, without the newline.
     Comment,
     Newline,
@@ -77,6 +85,9 @@ impl Lexer<'_> {
                     self.skip_while(|c| c != '\n');
                     self.push(TokenKind::Comment, start);
                 }
+                '"' if self.text[self.at..].starts_with(TRIPLE_QUOTE) => self.multiline()?,
+                '"' => self.quoted('"', TokenKind::String)?,
+                '\'' => self.quoted('\'', TokenKind::RawString)?,
                 'a'..='z' | 'A'..='Z' => self.word()?,
                 _ => return Err(self.unexpected(c)),
             }
@@ -130,6 +141,86 @@ impl Lexer<'_> {
         }
         self.push(TokenKind::Word, start);
         Ok(())
+    }
+
+    /// A string on one line. In a `"` string a backslash keeps the next
+    /// character from closing it; the values step checks the escape.
+    fn quoted(&mut self, quote: char, kind: TokenKind) -> Result<(), Error> {
+        let start = self.at;
+        self.at += 1;
+        loop {
+            match self.peek() {
+                Some(c) if c == quote => break,
+                None | Some('\n') => return Err(self.unclosed(start)),
+                Some('\\') if quote == '"' => {
+                    self.at += 1;
+                    match self.peek() {
+                        None | Some('\n') => return Err(self.unclosed(start)),
+                        Some(c) => self.string_char(c)?,
+                    }
+                }
+                Some(c) => self.string_char(c)?,
+            }
+        }
+        self.at += 1;
+        self.push(kind, start);
+        Ok(())
+    }
+
+    /// A `"""` string. Its text starts on the next line, and it ends at the
+    /// first line that starts with `"""` after any indentation.
+    fn multiline(&mut self) -> Result<(), Error> {
+        let start = self.at;
+        self.at += TRIPLE_QUOTE.len();
+        self.skip_while(|c| c == ' ' || c == '\t');
+        if self.peek().is_some_and(|c| c != '\n') {
+            return Err(Error::new(
+                Code::Syntax,
+                "multi-line string text must start on the next line",
+                Label::new(Span::new(self.file, start, start + TRIPLE_QUOTE.len())),
+            ));
+        }
+        while self.peek() == Some('\n') {
+            self.at += 1;
+            self.skip_while(|c| c == ' ' || c == '\t');
+            if self.text[self.at..].starts_with(TRIPLE_QUOTE) {
+                self.at += TRIPLE_QUOTE.len();
+                self.push(TokenKind::MultilineString, start);
+                return Ok(());
+            }
+            while let Some(c) = self.peek().filter(|&c| c != '\n') {
+                self.string_char(c)?;
+            }
+        }
+        Err(Error::new(
+            Code::Syntax,
+            "multi-line string is not closed",
+            Label::new(Span::new(self.file, start, start + TRIPLE_QUOTE.len())),
+        )
+        .with_hint("close it with \"\"\" on a line of its own"))
+    }
+
+    /// Takes one character of string text. Control characters other than
+    /// tab can't be written directly.
+    fn string_char(&mut self, c: char) -> Result<(), Error> {
+        if c.is_control() && c != '\t' {
+            return Err(Error::new(
+                Code::Syntax,
+                format!("control character {} in a string", c.escape_debug()),
+                Label::new(Span::new(self.file, self.at, self.at + c.len_utf8())),
+            ));
+        }
+        self.at += c.len_utf8();
+        Ok(())
+    }
+
+    fn unclosed(&self, start: usize) -> Error {
+        Error::new(
+            Code::Syntax,
+            "string is not closed",
+            Label::new(Span::new(self.file, start, start + 1)),
+        )
+        .with_hint("close it on the same line, or use \"\"\" for text over several lines")
     }
 
     fn unexpected(&self, c: char) -> Error {

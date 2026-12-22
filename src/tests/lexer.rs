@@ -64,3 +64,40 @@ fn stray_characters_are_syntax_errors() {
     assert_eq!(error.code, Code::Syntax);
     assert_eq!(at, Position { line: 2, column: 11 });
 }
+
+#[test]
+fn strings_keep_their_quotes_and_escapes_as_written() {
+    use TokenKind::*;
+    assert_eq!(
+        lex(r#"message "say \"hi\"\t" 'C:\temp' """#),
+        [(Word, "message"), (String, r#""say \"hi\"\t""#), (RawString, r"'C:\temp'"), (String, r#""""#)],
+    );
+}
+
+#[test]
+fn multiline_strings_run_to_the_closing_line() {
+    use TokenKind::*;
+    let text = "message \"\"\"\n  Locking soon.\n\n    Move the mouse.\n  \"\"\"\nnext";
+    let closing = text.rfind("\"\"\"").unwrap() + 3;
+    assert_eq!(
+        lex(text),
+        [(Word, "message"), (MultilineString, &text[8..closing]), (Newline, "\n"), (Word, "next")],
+    );
+}
+
+#[test]
+fn bad_strings_are_syntax_errors() {
+    let cases = [
+        ("a \"open\nb", 1, 3),       // not closed on its line
+        ("a 'C:\\temp", 1, 3),       // raw string not closed
+        ("a \"x\\", 1, 3),           // backslash at the very end
+        ("a \"\"\" text\n\"\"\"", 1, 3), // text on the opening line
+        ("a \"\"\"\n text\n", 1, 3), // multi-line not closed
+        ("a \"x\u{7}\"", 1, 5),      // control character
+    ];
+    for (text, line, column) in cases {
+        let (error, at) = lex_error(text);
+        assert_eq!(error.code, Code::Syntax, "{text:?}");
+        assert_eq!(at, Position { line, column }, "{text:?}");
+    }
+}
