@@ -144,8 +144,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `from_file` or `Loaded::deserialize`. Reading is strict: durations read
   only into `Duration` and colors only into `Color`, and text never stands
   for another type. Choices read into enums, a block with one key reads
-  into the variant it names, and labeled entries read into maps. Keys
-  are never renamed, so apps use `#[serde(rename_all = "kebab-case")]`.
+  into the variant it names, and blocks and labeled entries read into
+  maps, or into `Vec<(String, T)>` to keep the order they were written
+  in. Keys are never renamed, so apps use
+  `#[serde(rename_all = "kebab-case")]`. `#[serde(flatten)]` loses Kugi's
+  types, and its error says so.
 - A value that doesn't fit is reported at its line with the setting's
   full path, under three codes for reading into app types: `bad-value`,
   `missing-key` and `unknown-key`. A number that doesn't fit its field,

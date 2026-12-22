@@ -218,3 +218,68 @@ fn numbers_that_dont_fit_are_out_of_range() {
         "out-of-range 2: level is -1, which doesn't fit in u8"
     );
 }
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct Step {
+    timeout: Duration,
+}
+
+/// The steps as names and timeouts in seconds, in the order read.
+fn steps(text: &str) -> Result<Vec<(String, u64)>, String> {
+    let steps: Vec<(String, Step)> = read(text)?;
+    Ok(steps
+        .into_iter()
+        .map(|(name, step)| (name, step.timeout.as_secs()))
+        .collect())
+}
+
+// Blocks and labeled entries read as name and value pairs in the order
+// they were written, so apps keep the order without another crate.
+#[test]
+fn blocks_read_as_ordered_pairs() {
+    let names = |pairs: Vec<(String, u64)>| {
+        pairs
+            .into_iter()
+            .map(|(name, secs)| format!("{name} {secs}"))
+            .collect::<Vec<_>>()
+    };
+    let text = "startup { timeout 0s }\ndim { timeout 2m }\nbrightness { timeout 1m }";
+    assert_eq!(
+        names(steps(text).unwrap()),
+        ["startup 0", "dim 120", "brightness 60"]
+    );
+
+    #[derive(Debug, Deserialize)]
+    struct Plan {
+        step: Vec<(String, Step)>,
+    }
+    let plan: Plan =
+        read("step \"zz\" { timeout 1s }\nstep \"\" { timeout 2s }\nstep \"aa\" { timeout 3s }")
+            .unwrap();
+    let order: Vec<&str> = plan.step.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(order, ["zz", "", "aa"]);
+
+    // Each pair's value is still read strictly, at its line.
+    assert_eq!(
+        steps("startup { timeout 0s }\ndim { timeout \"2m\" }").unwrap_err(),
+        "bad-value 3: dim.timeout must be a duration, like 5m, but it is text | anything in quotes is text, so write it without them",
+    );
+    // A block can't stand for a list of plain values.
+    assert_eq!(
+        read::<Vec<Step>>("startup { timeout 0s }").unwrap_err(),
+        "bad-value 1: the config is a block, so read it into a map or a list of pairs, like Vec<(String, T)>",
+    );
+}
+
+// Flatten reads values without their Kugi types; the hint says so.
+#[test]
+fn flatten_gets_a_hint_naming_the_cause() {
+    #[derive(Debug, Deserialize)]
+    #[expect(dead_code, reason = "only the error is checked")]
+    struct Plan {
+        #[serde(flatten)]
+        steps: BTreeMap<String, Step>,
+    }
+    let error = read::<Plan>("startup { timeout 0s }").unwrap_err();
+    assert!(error.ends_with("| #[serde(flatten)] reads values without their Kugi types, so give this block a field of its own"), "{error}");
+}

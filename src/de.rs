@@ -6,6 +6,11 @@
 //! may mix in lists. Choices read into enums, and a block with one key
 //! reads into the enum variant that key names.
 //!
+//! Blocks and labeled entries read into maps, or into `Vec<(String, T)>`
+//! to keep the order they were written in without another crate.
+//! `#[serde(flatten)]` doesn't work with Kugi's own types, such as
+//! durations, because serde reads flattened values without them.
+//!
 //! Keys are never converted between cases, so apps write
 //! `#[serde(rename_all = "kebab-case")]` to read `lock-screen` into
 //! `lock_screen`.
@@ -156,11 +161,20 @@ impl de::Error for Problem {
     }
 
     fn invalid_type(unexpected: de::Unexpected<'_>, expected: &dyn de::Expected) -> Problem {
-        Problem::about(
+        let expected = format!("{expected}");
+        let problem = Problem::about(
             Code::BadValue,
             Subject::Itself,
             format!(" must be {expected}, but it is {unexpected}"),
-        )
+        );
+        // Serde asks for a duration or color this way only when it has
+        // already read the value without its Kugi type, as flatten does.
+        match expected.as_str() {
+            "struct Duration" | "struct Color" => problem.hint(String::from(
+                "#[serde(flatten)] reads values without their Kugi types, so give this block a field of its own",
+            )),
+            _ => problem,
+        }
     }
 
     fn invalid_value(unexpected: de::Unexpected<'_>, expected: &dyn de::Expected) -> Problem {
@@ -429,17 +443,21 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
         visitor.visit_newtype_struct(self)
     }
 
+    /// A list reads item by item. A block or labeled entries read as
+    /// name and value pairs, in the order they were written.
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
-        let Data::List(items) = &self.item.data else {
-            return Err(self.wrong("a list"));
+        let result = match &self.item.data {
+            Data::List(items) => visitor.visit_seq(Items {
+                reader: &self,
+                items: items.iter().enumerate(),
+            }),
+            Data::Block(table) | Data::Labeled(table) => visitor.visit_seq(Pairs {
+                reader: &self,
+                entries: table.iter(),
+            }),
+            _ => return Err(self.wrong("a list")),
         };
-        let items = Items {
-            reader: &self,
-            items: items.iter().enumerate(),
-        };
-        visitor
-            .visit_seq(items)
-            .map_err(|problem| self.place(problem))
+        result.map_err(|problem| self.place(problem))
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(
@@ -564,6 +582,112 @@ impl<'de, 'a, I: Iterator<Item = (usize, &'a Item)>> SeqAccess<'de> for Items<'_
             path: reader.path.clone(),
         };
         seed.deserialize(reader)
+            .map(Some)
+            .map_err(|problem| place.place(problem))
+    }
+}
+
+/// A block's entries, read as name and value pairs.
+struct Pairs<'r, 'a, I> {
+    reader: &'r Reader<'a>,
+    entries: I,
+}
+
+impl<'de, 'a, I: Iterator<Item = (&'a str, &'a Item)>> SeqAccess<'de> for Pairs<'_, 'a, I> {
+    type Error = Problem;
+
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Problem> {
+        let Some((name, item)) = self.entries.next() else {
+            return Ok(None);
+        };
+        let shown = if self.reader.item.data_is_labeled() {
+            label(name)
+        } else {
+            name.to_owned()
+        };
+        let pair = Pair {
+            block: self.reader,
+            name: Some(name),
+            value: Some(self.reader.child(item, &shown)),
+        };
+        seed.deserialize(pair).map(Some)
+    }
+}
+
+/// One name and its value, which read only as a pair, like
+/// `(String, Step)`.
+struct Pair<'r, 'a> {
+    block: &'r Reader<'a>,
+    /// The name until it has been read.
+    name: Option<&'a str>,
+    /// The value until it has been read.
+    value: Option<Reader<'a>>,
+}
+
+impl<'de> de::Deserializer<'de> for Pair<'_, '_> {
+    type Error = Problem;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Problem> {
+        Err(Problem::new(
+            Code::BadValue,
+            format!(
+                "{} is {}, so read it into a map or a list of pairs, like Vec<(String, T)>",
+                self.block.name(),
+                kind(&self.block.item.data)
+            ),
+        )
+        .at(self.block.item.origin))
+    }
+
+    fn deserialize_tuple<V: Visitor<'de>>(
+        self,
+        _length: usize,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
+        visitor.visit_seq(self)
+    }
+
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
+        visitor.visit_seq(self)
+    }
+
+    fn deserialize_tuple_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        _length: usize,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
+        visitor.visit_seq(self)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        option unit unit_struct newtype_struct map struct enum identifier ignored_any
+    }
+}
+
+/// The name, then the value.
+impl<'de> SeqAccess<'de> for Pair<'_, '_> {
+    type Error = Problem;
+
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Problem> {
+        if let Some(name) = self.name.take() {
+            return seed.deserialize(name.into_deserializer()).map(Some);
+        }
+        let Some(value) = self.value.take() else {
+            return Ok(None);
+        };
+        let place = Reader {
+            item: value.item,
+            path: value.path.clone(),
+        };
+        seed.deserialize(value)
             .map(Some)
             .map_err(|problem| place.place(problem))
     }
