@@ -1,0 +1,166 @@
+//! Errors with fixed codes and locations.
+//!
+//! The code and the line are part of the language: every implementation
+//! reports the same ones. Messages are plain wording and may improve.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt;
+
+use crate::source::{Sources, Span};
+
+/// What went wrong, named as the spec names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Code {
+    /// The file is not valid UTF-8 or contains a lone CR.
+    Encoding,
+    /// The text doesn't match the grammar.
+    Syntax,
+    /// A string has an unknown or invalid escape.
+    BadEscape,
+    /// A number has an unknown unit, or duration units repeat or are out
+    /// of order.
+    BadUnit,
+    /// A number doesn't fit in a signed 64-bit integer.
+    OutOfRange,
+    /// A key or label repeats in one block of one file.
+    DuplicateKey,
+    /// A key is both labeled and unlabeled in one block.
+    MixedLabels,
+    /// A list holds more than one type.
+    MixedList,
+    /// `+` is used with, or on top of, something that isn't a list.
+    AppendNotList,
+    /// A later file changes a block to a plain value, the reverse, or its
+    /// labeling.
+    ShapeChange,
+    /// The version line is missing, not first, repeated or unsupported.
+    BadVersion,
+    /// A `::` line names no known directive.
+    UnknownDirective,
+    /// A required include doesn't exist, can't be read or needs a home
+    /// folder the app didn't pass.
+    IncludeMissing,
+    /// A file includes itself, directly or through others.
+    IncludeCycle,
+    /// A file is loaded a second time without a cycle.
+    IncludeTwice,
+    /// An include points outside the folders the app allows.
+    IncludeDenied,
+    /// A limit is exceeded.
+    Limit,
+}
+
+impl Code {
+    /// The code's fixed name, such as `duplicate-key`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Code::Encoding => "encoding",
+            Code::Syntax => "syntax",
+            Code::BadEscape => "bad-escape",
+            Code::BadUnit => "bad-unit",
+            Code::OutOfRange => "out-of-range",
+            Code::DuplicateKey => "duplicate-key",
+            Code::MixedLabels => "mixed-labels",
+            Code::MixedList => "mixed-list",
+            Code::AppendNotList => "append-not-list",
+            Code::ShapeChange => "shape-change",
+            Code::BadVersion => "bad-version",
+            Code::UnknownDirective => "unknown-directive",
+            Code::IncludeMissing => "include-missing",
+            Code::IncludeCycle => "include-cycle",
+            Code::IncludeTwice => "include-twice",
+            Code::IncludeDenied => "include-denied",
+            Code::Limit => "limit",
+        }
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// A place in the source, with an optional note about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Label {
+    pub span: Span,
+    pub text: Option<String>,
+}
+
+impl Label {
+    pub fn new(span: Span) -> Self {
+        Self { span, text: None }
+    }
+
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+}
+
+/// A problem that stops a file from loading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error {
+    pub code: Code,
+    /// One plain sentence: lowercase, no full stop.
+    pub message: String,
+    /// Where the problem is.
+    pub primary: Label,
+    /// Other places that explain it, such as a first definition.
+    pub related: Vec<Label>,
+    /// One fix worth suggesting, if there is one.
+    pub hint: Option<String>,
+}
+
+impl Error {
+    pub fn new(code: Code, message: impl Into<String>, primary: Label) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            primary,
+            related: Vec::new(),
+            hint: None,
+        }
+    }
+
+    pub fn with_related(mut self, label: Label) -> Self {
+        self.related.push(label);
+        self
+    }
+
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// The one-line form, `file:line:column: error[code]: message`.
+    pub fn line<'a>(&'a self, sources: &'a Sources) -> impl fmt::Display + 'a {
+        OneLine {
+            error: self,
+            sources,
+        }
+    }
+}
+
+struct OneLine<'a> {
+    error: &'a Error,
+    sources: &'a Sources,
+}
+
+impl fmt::Display for OneLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let span = self.error.primary.span;
+        let at = self.sources.position(span);
+        write!(
+            f,
+            "{}:{}:{}: error[{}]: {}",
+            self.sources.name(span.file),
+            at.line,
+            at.column,
+            self.error.code,
+            self.error.message,
+        )
+    }
+}
