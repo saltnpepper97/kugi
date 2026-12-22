@@ -16,12 +16,16 @@ impl FileId {
 /// A byte range within one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
+    /// The file the span is in.
     pub file: FileId,
+    /// The first byte.
     pub start: usize,
+    /// The byte after the last one.
     pub end: usize,
 }
 
 impl Span {
+    /// A span from byte `start` up to byte `end`.
     pub fn new(file: FileId, start: usize, end: usize) -> Self {
         debug_assert!(start <= end, "span starts after it ends");
         Self { file, start, end }
@@ -34,7 +38,9 @@ impl Span {
 /// every implementation whatever its string encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Position {
+    /// The line, counted from 1.
     pub line: usize,
+    /// The column, counted in characters from 1.
     pub column: usize,
 }
 
@@ -51,10 +57,12 @@ struct File {
 }
 
 impl Sources {
+    /// An empty list of files.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Adds a file's name and text, already clean. Use `read` for bytes from disk.
     pub fn add(&mut self, name: impl Into<String>, text: impl Into<String>) -> FileId {
         self.files.push(File {
             name: name.into(),
@@ -63,10 +71,12 @@ impl Sources {
         FileId(self.files.len() - 1)
     }
 
+    /// The name a file was added with.
     pub fn name(&self, file: FileId) -> &str {
         &self.files[file.0].name
     }
 
+    /// A file's text.
     pub fn text(&self, file: FileId) -> &str {
         &self.files[file.0].text
     }

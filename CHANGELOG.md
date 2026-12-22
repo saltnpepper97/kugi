@@ -9,7 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Errors carry one of the spec's fixed codes, such as `duplicate-key`,
-  and point at a file, line and column.
+  and point at a file, line and column. They are read through methods,
+  like `error.code()`, and a result holding one is no bigger than its
+  value.
 - Files are read as UTF-8 with LF or CRLF line endings, and a byte order
   mark at the start is skipped. Invalid UTF-8 and a lone CR are
   `encoding` errors that point at the first bad spot.
@@ -106,13 +108,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Files` the app provides.
 - `load_file` is the short way in: it loads from the file system with the
   default options and `$HOME` as the home folder. A load keeps the files
-  it read, so a failed load prints as its full report with `{}`, and
-  `Config::get` takes a path as text, like `"profile.gaming.debounce"`.
+  it read, so a failed load prints as its full report with `{}`.
 - `Config::to_json` writes the config as JSON by the spec's table:
   durations as whole milliseconds, sizes as whole bytes, percents as
   fractions, colors as lowercase `#rrggbbaa`, integers exactly and floats
   as the shortest text that reads back the same. Blocks and labeled
   entries are objects, in the order their keys first appeared.
+  `Item::to_json` writes one value the same way.
 - The shared test suite in `suite/`: one folder per case, holding
   `input.kugi` and either `expected.json` or `expected.error`, which
   names the code, file and line, like `duplicate-key input.kugi:6`. It
@@ -123,14 +125,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   under related ones, a section per file, and the hint. It is plain text
   by default, or colored with `Style::Ansi` for terminals. Markers line
   up after tabs and wide characters.
-- `Path` reads paths like `lock-screen.timeout` or
-  `profile.gaming.debounce`, and `Config::get` returns the value one
-  names. Labels need quotes only when they hold dots, spaces or quotes,
+- `Config::get` returns the value a path names, like
+  `lock-screen.timeout` or `profile.gaming.debounce`. Labels need quotes only when they hold dots, spaces or quotes,
   like `output."HDMI-A.1"`. When a path names nothing, the error says
   why, and a missing label lists the labels that exist.
-- The `kugi` command, with `check`, `eval` and `get`:
+- The `kugi` command, with `check`, `fmt`, `eval` and `get`:
   - `kugi check <file>` checks a file and its includes. It draws errors
     and warnings, in color on a terminal unless `NO_COLOR` is set.
+  - `kugi fmt <file>` rewrites a file in the standard layout, and
+    `kugi fmt --check <file>` exits 1 if it isn't in it, without writing.
   - `kugi eval <file>` prints the merged config as JSON.
   - `kugi get <file> <path>` prints one value. Text prints as it is, and
     anything else as JSON.
@@ -145,13 +148,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   are never renamed, so apps use `#[serde(rename_all = "kebab-case")]`.
 - A value that doesn't fit is reported at its line with the setting's
   full path, under three codes for reading into app types: `bad-value`,
-  `missing-key` and `unknown-key`. A number too large for its field is
-  `out-of-range`.
+  `missing-key` and `unknown-key`. A number that doesn't fit its field,
+  like 300 for a `u8`, is `out-of-range`.
 - `format` rewrites a file in the standard layout: two-space indent,
   single spaces, `{ a 1, b 2 }` and `[1, 2]` on one line, one entry per
   line otherwise, and single blank lines. Values, labels and comments
   keep their text, so a file means the same after formatting, and
   formatting twice gives the same file as once. A block or list keeps
   the form it was written in unless one line passes 100 characters.
-- `kugi fmt <file>` rewrites a file in the standard layout, and
-  `kugi fmt --check <file>` exits 1 if it isn't in it, without writing.

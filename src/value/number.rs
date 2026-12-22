@@ -52,14 +52,20 @@ fn integer(negative: bool, body: &str, token: &str, span: Span) -> Result<Value,
 
 /// A `0x`, `0o` or `0b` integer: digits of its radix in groups joined by
 /// single underscores.
-fn based(negative: bool, digits: &str, radix: u32, token: &str, span: Span) -> Result<Value, Error> {
+fn based(
+    negative: bool,
+    digits: &str,
+    radix: u32,
+    token: &str,
+    span: Span,
+) -> Result<Value, Error> {
     if negative {
         return Err(syntax(span, format!("{token} is not a number"))
             .with_hint("write negative numbers in decimal, like -255"));
     }
-    let well_formed = digits.split('_').all(|group| {
-        !group.is_empty() && group.chars().all(|c| c.is_digit(radix))
-    });
+    let well_formed = digits
+        .split('_')
+        .all(|group| !group.is_empty() && group.chars().all(|c| c.is_digit(radix)));
     if !well_formed {
         return Err(syntax(span, format!("{token} is not a number")));
     }
@@ -101,8 +107,9 @@ fn float(token: &str, body: &str, span: Span) -> Result<Value, Error> {
 /// parsing rounds twice and can land on a different float.
 fn percent(negative: bool, number: &str, token: &str, span: Span) -> Result<Value, Error> {
     if negative {
-        return Err(syntax(span, format!("{token} is negative"))
-            .with_hint("percents are never negative"));
+        return Err(
+            syntax(span, format!("{token} is negative")).with_hint("percents are never negative")
+        );
     }
     let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
     check_decimal(whole, token, span)?;
@@ -112,7 +119,11 @@ fn percent(negative: bool, number: &str, token: &str, span: Span) -> Result<Valu
         return Err(syntax(span, format!("{token} is not a number"))
             .with_hint("write a percent like 80% or 12.5%"));
     }
-    let digits: String = whole.chars().filter(|&c| c != '_').chain(fraction.chars()).collect();
+    let digits: String = whole
+        .chars()
+        .filter(|&c| c != '_')
+        .chain(fraction.chars())
+        .collect();
     let exact = format!("{digits}e-{}", fraction.len() + 2);
     match exact.parse::<f64>() {
         Ok(value) if value.is_finite() => Ok(Value::Percent(value)),

@@ -9,15 +9,21 @@ license = "MIT"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
 
 [package]
 name = "kugi"
+description = "A small, strict config language for system software"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+readme = "README.md"
+keywords = ["config", "configuration", "parser", "no-std"]
+categories = ["config", "parser-implementations", "no-std"]
+include = ["/src/**", "/LICENSE", "/README.md", "/CHANGELOG.md"]
 
 [lints]
 workspace = true

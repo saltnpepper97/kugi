@@ -89,12 +89,17 @@ fn unescape(text: &str, file: FileId, offset: usize) -> Result<String, Error> {
                 continue;
             }
             Some(other) => {
-                return Err(bad(at, after + other.len_utf8(), format!("unknown escape \\{other}"))
-                    .with_hint(ESCAPES));
+                return Err(bad(
+                    at,
+                    after + other.len_utf8(),
+                    format!("unknown escape \\{other}"),
+                )
+                .with_hint(ESCAPES));
             }
             None => {
-                return Err(bad(at, after, "escape has no character after it".into())
-                    .with_hint(ESCAPES));
+                return Err(
+                    bad(at, after, "escape has no character after it".into()).with_hint(ESCAPES)
+                );
             }
         }
         at = after + 1;
@@ -118,7 +123,10 @@ fn unicode(rest: &str) -> (usize, Result<char, String>) {
     }
     let code = u32::from_str_radix(hex, 16).expect("checked as 1 to 6 hex digits");
     if code == 0 {
-        return (len, Err(r"\u{0} is not allowed, because C strings can't hold it".into()));
+        return (
+            len,
+            Err(r"\u{0} is not allowed, because C strings can't hold it".into()),
+        );
     }
     match char::from_u32(code) {
         Some(c) => (len, Ok(c)),

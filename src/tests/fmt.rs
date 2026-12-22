@@ -4,7 +4,11 @@ use crate::format;
 
 fn formatted(text: &str) -> String {
     let once = format("test.kugi", text.as_bytes()).unwrap();
-    assert_eq!(format("test.kugi", once.as_bytes()).unwrap(), once, "formatting twice changed the file");
+    assert_eq!(
+        format("test.kugi", once.as_bytes()).unwrap(),
+        once,
+        "formatting twice changed the file"
+    );
     once
 }
 
@@ -44,11 +48,20 @@ path 'C:\\Users'
 // past WIDTH is split.
 #[test]
 fn blocks_keep_their_form_unless_too_wide() {
-    assert_eq!(formatted(":: version 1\na {\n  b 1\n}\nc { d 1 }\n"), ":: version 1\n\na {\n  b 1\n}\nc { d 1 }\n");
-    let long = alloc::format!(":: version 1\nnotify {{ message \"{}\", urgency low }}\n", "x".repeat(80));
+    assert_eq!(
+        formatted(":: version 1\na {\n  b 1\n}\nc { d 1 }\n"),
+        ":: version 1\n\na {\n  b 1\n}\nc { d 1 }\n"
+    );
+    let long = alloc::format!(
+        ":: version 1\nnotify {{ message \"{}\", urgency low }}\n",
+        "x".repeat(80)
+    );
     assert_eq!(
         formatted(&long),
-        alloc::format!(":: version 1\n\nnotify {{\n  message \"{}\"\n  urgency low\n}}\n", "x".repeat(80)),
+        alloc::format!(
+            ":: version 1\n\nnotify {{\n  message \"{}\"\n  urgency low\n}}\n",
+            "x".repeat(80)
+        ),
     );
 }
 
@@ -65,14 +78,19 @@ fn multiline_strings_move_with_their_block() {
 #[test]
 fn comments_stay_where_they_belong() {
     assert_eq!(
-        formatted(":: version 1\napps [\n  \"mpv\", // player\n\n\n  // browsers\n  \"firefox\"\n  -- \"vlc\"\n]\n\n// the end\n"),
+        formatted(
+            ":: version 1\napps [\n  \"mpv\", // player\n\n\n  // browsers\n  \"firefox\"\n  -- \"vlc\"\n]\n\n// the end\n"
+        ),
         ":: version 1\n\napps [\n  \"mpv\" // player\n\n  // browsers\n  \"firefox\"\n  -- \"vlc\"\n]\n\n// the end\n",
     );
-    assert_eq!(formatted("// first\n::  version 1\n::  include?  \"a.kugi\""), "// first\n:: version 1\n\n:: include? \"a.kugi\"\n");
+    assert_eq!(
+        formatted("// first\n::  version 1\n::  include?  \"a.kugi\""),
+        "// first\n:: version 1\n\n:: include? \"a.kugi\"\n"
+    );
 }
 
 #[test]
 fn files_that_arent_kugi_are_not_changed() {
     let failed = format("test.kugi", b":: version 1\ndebounce 5M").unwrap_err();
-    assert_eq!(failed.error.code, crate::Code::BadUnit);
+    assert_eq!(failed.error.code(), crate::Code::BadUnit);
 }

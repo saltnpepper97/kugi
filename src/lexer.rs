@@ -30,13 +30,21 @@ pub enum TokenKind {
     MultilineString,
     /// `//` up to the end of its line, without the newline.
     Comment,
+    /// The end of a line.
     Newline,
+    /// `{`
     LeftBrace,
+    /// `}`
     RightBrace,
+    /// `[`
     LeftBracket,
+    /// `]`
     RightBracket,
+    /// `,`
     Comma,
+    /// `+`
     Plus,
+    /// `?`, as in `include?`.
     Question,
     /// `::`, which starts a directive.
     Directive,
@@ -47,7 +55,9 @@ pub enum TokenKind {
 /// A token and the text it covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Token {
+    /// What kind of token it is.
     pub kind: TokenKind,
+    /// The text the token covers.
     pub span: Span,
 }
 
@@ -163,7 +173,10 @@ impl Lexer<'_> {
 
     fn color(&mut self) -> Result<(), Error> {
         let start = self.at;
-        if !self.peek_second().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        if !self
+            .peek_second()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
             return Err(self.unexpected('#'));
         }
         self.at += 1;
@@ -184,7 +197,9 @@ impl Lexer<'_> {
                 format!("{word} is not a valid key"),
                 Label::new(Span::new(self.file, start, self.at)),
             )
-            .with_hint("keys are lowercase letters and digits joined by single hyphens, like lock-screen"));
+            .with_hint(
+                "keys are lowercase letters and digits joined by single hyphens, like lock-screen",
+            ));
         }
         self.push(TokenKind::Word, start);
         Ok(())

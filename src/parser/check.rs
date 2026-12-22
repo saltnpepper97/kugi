@@ -73,7 +73,11 @@ impl Keys {
                 Label::new(key_span),
             )
             .with_related(Label::new(seen.first).with_text("first written here"));
-            let both_live = !place.off && self.live.get(key).is_some_and(|live| live.labeled != labeled);
+            let both_live = !place.off
+                && self
+                    .live
+                    .get(key)
+                    .is_some_and(|live| live.labeled != labeled);
             return if both_live {
                 place.report(error, warnings)
             } else {
@@ -83,13 +87,24 @@ impl Keys {
         }
 
         // Switched-off entries never clash with live ones.
-        let seen = if place.off { &mut self.off } else { &mut self.live };
+        let seen = if place.off {
+            &mut self.off
+        } else {
+            &mut self.live
+        };
         let Some(entry) = seen.get_mut(key) else {
             let mut labels = BTreeMap::new();
             if let Some((label, span)) = label {
                 labels.insert(String::from(label), span);
             }
-            seen.insert(String::from(key), Seen { labeled, first: key_span, labels });
+            seen.insert(
+                String::from(key),
+                Seen {
+                    labeled,
+                    first: key_span,
+                    labels,
+                },
+            );
             return Ok(());
         };
         let first = match label {

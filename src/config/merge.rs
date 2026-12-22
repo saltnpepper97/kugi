@@ -26,10 +26,10 @@ impl Config {
 
 fn apply_entries(table: &mut Table, entries: &[Entry]) -> Result<(), Error> {
     for entry in entries {
-        if let Entry::Statement(statement) = entry {
-            if statement.off.is_none() {
-                apply_statement(table, statement)?;
-            }
+        if let Entry::Statement(statement) = entry
+            && statement.off.is_none()
+        {
+            apply_statement(table, statement)?;
         }
     }
     Ok(())
@@ -39,9 +39,12 @@ fn apply_statement(table: &mut Table, statement: &Statement) -> Result<(), Error
     let key = &statement.key.name;
     let Some(label) = &statement.label else {
         return match table.get_mut(key) {
-            Some(existing) if matches!(existing.data, Data::Labeled(_)) => {
-                Err(shape_change(key, existing, "an unlabeled value", statement.key.span))
-            }
+            Some(existing) if matches!(existing.data, Data::Labeled(_)) => Err(shape_change(
+                key,
+                existing,
+                "an unlabeled value",
+                statement.key.span,
+            )),
             Some(existing) => set(existing, statement, key),
             None => {
                 let item = new_item(statement)?;
@@ -60,7 +63,12 @@ fn apply_statement(table: &mut Table, statement: &Statement) -> Result<(), Error
     }
     let existing = table.get_mut(key).expect("added above if missing");
     let Data::Labeled(group) = &mut existing.data else {
-        return Err(shape_change(key, existing, "labeled entries", statement.key.span));
+        return Err(shape_change(
+            key,
+            existing,
+            "labeled entries",
+            statement.key.span,
+        ));
     };
     let name = format!("{key} {:?}", label.text);
     match group.get_mut(&label.text) {
@@ -128,13 +136,13 @@ fn list_items(node: &Node) -> Result<Vec<Item>, Error> {
     };
     let mut items = Vec::new();
     for element in elements {
-        if let Element::Item(item) = element {
-            if item.off.is_none() {
-                items.push(Item {
-                    data: data(&item.value)?,
-                    origin: item.value.span,
-                });
-            }
+        if let Element::Item(item) = element
+            && item.off.is_none()
+        {
+            items.push(Item {
+                data: data(&item.value)?,
+                origin: item.value.span,
+            });
         }
     }
     Ok(items)
@@ -150,5 +158,7 @@ fn shape_change(name: &str, existing: &Item, new: &str, at: Span) -> Error {
         Label::new(at).with_text(format!("set as {new} here")),
     )
     .with_related(Label::new(existing.origin).with_text(format!("first set as {old} here")))
-    .with_hint(String::from("a later file can change a value, but not its shape"))
+    .with_hint(String::from(
+        "a later file can change a value, but not its shape",
+    ))
 }

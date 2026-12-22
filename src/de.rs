@@ -35,7 +35,11 @@ impl Loaded {
             data: Data::Block(self.config.settings.clone()),
             origin: Span::new(FileId::FIRST, 0, 0),
         };
-        T::deserialize(Reader { item: &root, path: String::new() }).map_err(|problem| LoadError {
+        T::deserialize(Reader {
+            item: &root,
+            path: String::new(),
+        })
+        .map_err(|problem| LoadError {
             error: problem.into_error(root.origin),
             sources: self.sources.clone(),
         })
@@ -71,7 +75,7 @@ pub fn from_file<T: DeserializeOwned>(path: &str) -> Result<T, LoadError> {
 /// knows which setting they are about, so the message may still need its
 /// setting's path, and its place in the file.
 #[derive(Debug)]
-pub struct Problem {
+pub(crate) struct Problem {
     code: Code,
     subject: Subject,
     message: String,
@@ -92,12 +96,21 @@ enum Subject {
 
 impl Problem {
     fn new(code: Code, message: String) -> Problem {
-        Problem { code, subject: Subject::Named, message, hint: None, at: None }
+        Problem {
+            code,
+            subject: Subject::Named,
+            message,
+            hint: None,
+            at: None,
+        }
     }
 
     /// A message that follows the setting's path, like " can't be x".
     fn about(code: Code, subject: Subject, message: String) -> Problem {
-        Problem { subject, ..Problem::new(code, message) }
+        Problem {
+            subject,
+            ..Problem::new(code, message)
+        }
     }
 
     fn hint(mut self, hint: String) -> Problem {
@@ -112,7 +125,11 @@ impl Problem {
     }
 
     fn into_error(self, fallback: Span) -> Error {
-        let error = Error::new(self.code, self.message, Label::new(self.at.unwrap_or(fallback)));
+        let error = Error::new(
+            self.code,
+            self.message,
+            Label::new(self.at.unwrap_or(fallback)),
+        );
         match self.hint {
             Some(hint) => error.with_hint(hint),
             None => error,
@@ -139,7 +156,11 @@ impl de::Error for Problem {
     }
 
     fn invalid_type(unexpected: de::Unexpected<'_>, expected: &dyn de::Expected) -> Problem {
-        Problem::about(Code::BadValue, Subject::Itself, format!(" must be {expected}, but it is {unexpected}"))
+        Problem::about(
+            Code::BadValue,
+            Subject::Itself,
+            format!(" must be {expected}, but it is {unexpected}"),
+        )
     }
 
     fn invalid_value(unexpected: de::Unexpected<'_>, expected: &dyn de::Expected) -> Problem {
@@ -147,16 +168,28 @@ impl de::Error for Problem {
     }
 
     fn invalid_length(length: usize, expected: &dyn de::Expected) -> Problem {
-        Problem::about(Code::BadValue, Subject::Itself, format!(" holds {length} items, but the app expects {expected}"))
+        Problem::about(
+            Code::BadValue,
+            Subject::Itself,
+            format!(" holds {length} items, but the app expects {expected}"),
+        )
     }
 
     fn unknown_variant(variant: &str, expected: &'static [&'static str]) -> Problem {
-        Problem::about(Code::BadValue, Subject::Itself, format!(" can't be {variant}"))
-            .hint(format!("it can be {}", list(expected)))
+        Problem::about(
+            Code::BadValue,
+            Subject::Itself,
+            format!(" can't be {variant}"),
+        )
+        .hint(format!("it can be {}", list(expected)))
     }
 
     fn unknown_field(_field: &str, expected: &'static [&'static str]) -> Problem {
-        let problem = Problem::about(Code::UnknownKey, Subject::Itself, String::from(" is not a setting the app knows"));
+        let problem = Problem::about(
+            Code::UnknownKey,
+            Subject::Itself,
+            String::from(" is not a setting the app knows"),
+        );
         match expected {
             [] => problem,
             _ => problem.hint(format!("the settings here are {}", list(expected))),
@@ -164,8 +197,12 @@ impl de::Error for Problem {
     }
 
     fn missing_field(field: &'static str) -> Problem {
-        Problem::about(Code::MissingKey, Subject::Inside(field), String::from(" is not set"))
-            .hint(String::from("the app needs this setting"))
+        Problem::about(
+            Code::MissingKey,
+            Subject::Inside(field),
+            String::from(" is not set"),
+        )
+        .hint(String::from("the app needs this setting"))
     }
 }
 
@@ -186,21 +223,36 @@ impl<'a> Reader<'a> {
 
     /// The path in a message, or "the config" for the whole file.
     fn name(&self) -> &str {
-        if self.path.is_empty() { "the config" } else { &self.path }
+        if self.path.is_empty() {
+            "the config"
+        } else {
+            &self.path
+        }
     }
 
     fn wrong(&self, expected: &str) -> Problem {
-        let problem = Problem::new(Code::BadValue, format!("{} must be {expected}, but it is {}", self.name(), kind(&self.item.data)))
-            .at(self.item.origin);
+        let problem = Problem::new(
+            Code::BadValue,
+            format!(
+                "{} must be {expected}, but it is {}",
+                self.name(),
+                kind(&self.item.data)
+            ),
+        )
+        .at(self.item.origin);
         match &self.item.data {
             Data::Value(Value::String(text)) if expected.starts_with("one of") => {
                 problem.hint(format!("write {text} without quotes, since it is a choice"))
             }
-            Data::Value(Value::String(_)) if expected != "one character in quotes" => {
-                problem.hint(String::from("anything in quotes is text, so write it without them"))
+            Data::Value(Value::String(_)) if expected != "one character in quotes" => problem.hint(
+                String::from("anything in quotes is text, so write it without them"),
+            ),
+            Data::Value(Value::Duration(_)) => {
+                problem.hint(String::from("read durations into std::time::Duration"))
             }
-            Data::Value(Value::Duration(_)) => problem.hint(String::from("read durations into std::time::Duration")),
-            Data::Value(Value::Color(_)) => problem.hint(String::from("read colors into kugi::Color")),
+            Data::Value(Value::Color(_)) => {
+                problem.hint(String::from("read colors into kugi::Color"))
+            }
             _ => problem,
         }
     }
@@ -211,9 +263,16 @@ impl<'a> Reader<'a> {
         let message = match problem.subject {
             Subject::Named => problem.message,
             Subject::Itself => format!("{}{}", self.name(), problem.message),
-            Subject::Inside(field) => format!("{}{}", self.child(self.item, field).path, problem.message),
+            Subject::Inside(field) => {
+                format!("{}{}", self.child(self.item, field).path, problem.message)
+            }
         };
-        Problem { subject: Subject::Named, message, ..problem }.at(self.item.origin)
+        Problem {
+            subject: Subject::Named,
+            message,
+            ..problem
+        }
+        .at(self.item.origin)
     }
 
     fn integer(&self, expected: &str) -> Result<i128, Problem> {
@@ -227,8 +286,11 @@ impl<'a> Reader<'a> {
     fn fitting<T: TryFrom<i128>>(&self, name: &str) -> Result<T, Problem> {
         let number = self.integer("an integer")?;
         T::try_from(number).map_err(|_| {
-            Problem::new(Code::OutOfRange, format!("{} is {number}, which doesn't fit in {name}", self.name()))
-                .at(self.item.origin)
+            Problem::new(
+                Code::OutOfRange,
+                format!("{} is {number}, which doesn't fit in {name}", self.name()),
+            )
+            .at(self.item.origin)
         })
     }
 
@@ -283,7 +345,9 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
 
     fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
         match &self.item.data {
-            Data::Value(Value::Boolean(flag)) => visitor.visit_bool(*flag).map_err(|problem| self.place(problem)),
+            Data::Value(Value::Boolean(flag)) => visitor
+                .visit_bool(*flag)
+                .map_err(|problem| self.place(problem)),
             _ => Err(self.wrong("true or false")),
         }
     }
@@ -298,28 +362,32 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
         // An f32 field takes the nearest f32.
         let number = self.float()? as f32;
-        visitor.visit_f32(number).map_err(|problem| self.place(problem))
+        visitor
+            .visit_f32(number)
+            .map_err(|problem| self.place(problem))
     }
 
     fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
         let number = self.float()?;
-        visitor.visit_f64(number).map_err(|problem| self.place(problem))
+        visitor
+            .visit_f64(number)
+            .map_err(|problem| self.place(problem))
     }
 
     fn deserialize_char<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
         match &self.item.data {
-            Data::Value(Value::String(text)) if text.chars().count() == 1 => {
-                visitor.visit_str(text).map_err(|problem| self.place(problem))
-            }
+            Data::Value(Value::String(text)) if text.chars().count() == 1 => visitor
+                .visit_str(text)
+                .map_err(|problem| self.place(problem)),
             _ => Err(self.wrong("one character in quotes")),
         }
     }
 
     fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
         match &self.item.data {
-            Data::Value(Value::String(text) | Value::Choice(text)) => {
-                visitor.visit_str(text).map_err(|problem| self.place(problem))
-            }
+            Data::Value(Value::String(text) | Value::Choice(text)) => visitor
+                .visit_str(text)
+                .map_err(|problem| self.place(problem)),
             _ => Err(self.wrong("text")),
         }
     }
@@ -345,11 +413,19 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
         Err(self.wrong("nothing, which Kugi doesn't have"))
     }
 
-    fn deserialize_unit_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Problem> {
+    fn deserialize_unit_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
         self.deserialize_unit(visitor)
     }
 
-    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Problem> {
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
         visitor.visit_newtype_struct(self)
     }
 
@@ -357,11 +433,20 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
         let Data::List(items) = &self.item.data else {
             return Err(self.wrong("a list"));
         };
-        let items = Items { reader: &self, items: items.iter().enumerate() };
-        visitor.visit_seq(items).map_err(|problem| self.place(problem))
+        let items = Items {
+            reader: &self,
+            items: items.iter().enumerate(),
+        };
+        visitor
+            .visit_seq(items)
+            .map_err(|problem| self.place(problem))
     }
 
-    fn deserialize_tuple<V: Visitor<'de>>(self, _length: usize, visitor: V) -> Result<V::Value, Problem> {
+    fn deserialize_tuple<V: Visitor<'de>>(
+        self,
+        _length: usize,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
         self.deserialize_seq(visitor)
     }
 
@@ -378,8 +463,14 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
         let Some(table) = self.table() else {
             return Err(self.wrong("a block"));
         };
-        let entries = Entries { reader: &self, entries: table.iter(), value: None };
-        visitor.visit_map(entries).map_err(|problem| self.place(problem))
+        let entries = Entries {
+            reader: &self,
+            entries: table.iter(),
+            value: None,
+        };
+        visitor
+            .visit_map(entries)
+            .map_err(|problem| self.place(problem))
     }
 
     /// Durations and colors read as structs, the way serde asks for them.
@@ -391,7 +482,10 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
     ) -> Result<V::Value, Problem> {
         match (name, fields, &self.item.data) {
             ("Duration", ["secs", "nanos"], Data::Value(Value::Duration(ms))) => {
-                visitor.visit_map(Numbers::new(&[("secs", ms / 1000), ("nanos", ms % 1000 * 1_000_000)]))
+                visitor.visit_map(Numbers::new(&[
+                    ("secs", ms / 1000),
+                    ("nanos", ms % 1000 * 1_000_000),
+                ]))
             }
             ("Duration", ["secs", "nanos"], _) => Err(self.wrong("a duration, like 5m")),
             ("Color", COLOR_FIELDS, Data::Value(Value::Color(color))) => {
@@ -427,7 +521,12 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
             }
             _ => return Err(self.wrong(&expected)),
         };
-        visitor.visit_enum(Enum { reader: &self, choice }).map_err(|problem| self.place(problem))
+        visitor
+            .visit_enum(Enum {
+                reader: &self,
+                choice,
+            })
+            .map_err(|problem| self.place(problem))
     }
 
     fn deserialize_identifier<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Problem> {
@@ -449,13 +548,24 @@ struct Items<'r, 'a, I> {
 impl<'de, 'a, I: Iterator<Item = (usize, &'a Item)>> SeqAccess<'de> for Items<'_, 'a, I> {
     type Error = Problem;
 
-    fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Problem> {
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Problem> {
         let Some((index, item)) = self.items.next() else {
             return Ok(None);
         };
-        let reader = Reader { item, path: format!("{} item {}", self.reader.name(), index + 1) };
-        let place = Reader { item, path: reader.path.clone() };
-        seed.deserialize(reader).map(Some).map_err(|problem| place.place(problem))
+        let reader = Reader {
+            item,
+            path: format!("{} item {}", self.reader.name(), index + 1),
+        };
+        let place = Reader {
+            item,
+            path: reader.path.clone(),
+        };
+        seed.deserialize(reader)
+            .map(Some)
+            .map_err(|problem| place.place(problem))
     }
 }
 
@@ -468,21 +578,37 @@ struct Entries<'r, 'a, I> {
 impl<'de, 'a, I: Iterator<Item = (&'a str, &'a Item)>> MapAccess<'de> for Entries<'_, 'a, I> {
     type Error = Problem;
 
-    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Problem> {
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Problem> {
         let Some((key, item)) = self.entries.next() else {
             return Ok(None);
         };
-        let shown = if self.reader.item.data_is_labeled() { label(key) } else { key.to_owned() };
+        let shown = if self.reader.item.data_is_labeled() {
+            label(key)
+        } else {
+            key.to_owned()
+        };
         let reader = self.reader.child(item, &shown);
-        let key = seed.deserialize(key.into_deserializer()).map_err(|problem| reader.place(problem))?;
+        let key = seed
+            .deserialize(key.into_deserializer())
+            .map_err(|problem| reader.place(problem))?;
         self.value = Some(reader);
         Ok(Some(key))
     }
 
     fn next_value_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<T::Value, Problem> {
-        let reader = self.value.take().expect("serde reads a key before its value");
-        let place = Reader { item: reader.item, path: reader.path.clone() };
-        seed.deserialize(reader).map_err(|problem| place.place(problem))
+        let reader = self
+            .value
+            .take()
+            .expect("serde reads a key before its value");
+        let place = Reader {
+            item: reader.item,
+            path: reader.path.clone(),
+        };
+        seed.deserialize(reader)
+            .map_err(|problem| place.place(problem))
     }
 }
 
@@ -500,14 +626,20 @@ struct Numbers {
 
 impl Numbers {
     fn new(fields: &[(&'static str, u64)]) -> Numbers {
-        Numbers { fields: fields.to_vec(), at: 0 }
+        Numbers {
+            fields: fields.to_vec(),
+            at: 0,
+        }
     }
 }
 
 impl<'de> MapAccess<'de> for Numbers {
     type Error = Problem;
 
-    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Problem> {
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Problem> {
         match self.fields.get(self.at) {
             Some(&(name, _)) => seed.deserialize(name.into_deserializer()).map(Some),
             None => Ok(None),
@@ -535,7 +667,10 @@ impl<'de, 'r, 'a> EnumAccess<'de> for Enum<'r, 'a> {
     type Error = Problem;
     type Variant = Enum<'r, 'a>;
 
-    fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self::Variant), Problem> {
+    fn variant_seed<V: DeserializeSeed<'de>>(
+        self,
+        seed: V,
+    ) -> Result<(V::Value, Self::Variant), Problem> {
         let name = match &self.choice {
             Variant::Choice(name) | Variant::Block(name, _) => *name,
         };
@@ -550,28 +685,46 @@ impl<'de> VariantAccess<'de> for Enum<'_, '_> {
     fn unit_variant(self) -> Result<(), Problem> {
         match self.choice {
             Variant::Choice(_) => Ok(()),
-            Variant::Block(name, _) => Err(self.reader.wrong(&format!("the choice {name}, with no block"))),
+            Variant::Block(name, _) => Err(self
+                .reader
+                .wrong(&format!("the choice {name}, with no block"))),
         }
     }
 
     fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, Problem> {
         match self.choice {
             Variant::Block(_, inner) => seed.deserialize(inner),
-            Variant::Choice(name) => Err(self.reader.wrong(&format!("a block like {{ {name} ... }}"))),
+            Variant::Choice(name) => {
+                Err(self.reader.wrong(&format!("a block like {{ {name} ... }}")))
+            }
         }
     }
 
-    fn tuple_variant<V: Visitor<'de>>(self, _length: usize, visitor: V) -> Result<V::Value, Problem> {
+    fn tuple_variant<V: Visitor<'de>>(
+        self,
+        _length: usize,
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
         match self.choice {
             Variant::Block(_, inner) => de::Deserializer::deserialize_seq(inner, visitor),
-            Variant::Choice(name) => Err(self.reader.wrong(&format!("a block like {{ {name} [...] }}"))),
+            Variant::Choice(name) => Err(self
+                .reader
+                .wrong(&format!("a block like {{ {name} [...] }}"))),
         }
     }
 
-    fn struct_variant<V: Visitor<'de>>(self, fields: &'static [&'static str], visitor: V) -> Result<V::Value, Problem> {
+    fn struct_variant<V: Visitor<'de>>(
+        self,
+        fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Problem> {
         match self.choice {
-            Variant::Block(_, inner) => de::Deserializer::deserialize_struct(inner, "", fields, visitor),
-            Variant::Choice(name) => Err(self.reader.wrong(&format!("a block like {{ {name} {{ ... }} }}"))),
+            Variant::Block(_, inner) => {
+                de::Deserializer::deserialize_struct(inner, "", fields, visitor)
+            }
+            Variant::Choice(name) => Err(self
+                .reader
+                .wrong(&format!("a block like {{ {name} {{ ... }} }}"))),
         }
     }
 }
@@ -596,8 +749,13 @@ fn kind(data: &Data) -> &'static str {
 
 /// A label as a path writes it.
 fn label(text: &str) -> String {
-    let plain = !text.is_empty() && !text.contains(|c: char| c == '.' || c == '"' || c.is_whitespace());
-    if plain { text.to_owned() } else { format!("{text:?}") }
+    let plain =
+        !text.is_empty() && !text.contains(|c: char| c == '.' || c == '"' || c.is_whitespace());
+    if plain {
+        text.to_owned()
+    } else {
+        format!("{text:?}")
+    }
 }
 
 fn list(names: &[&str]) -> String {
@@ -629,7 +787,12 @@ impl<'de> de::Deserialize<'de> for Color {
                     parts[at] = map.next_value()?;
                 }
                 let [red, green, blue, alpha] = parts;
-                Ok(Color { red, green, blue, alpha })
+                Ok(Color {
+                    red,
+                    green,
+                    blue,
+                    alpha,
+                })
             }
         }
 

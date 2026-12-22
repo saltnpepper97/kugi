@@ -20,10 +20,13 @@ use crate::source::Sources;
 /// A single value, typed by how it was written.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
+    /// Text, from a quoted, raw or multi-line string.
     String(String),
+    /// A whole number.
     Integer(i64),
     /// Always finite.
     Float(f64),
+    /// `true` or `false`.
     Boolean(bool),
     /// Whole milliseconds, at most `i64::MAX`.
     Duration(u64),
@@ -31,6 +34,7 @@ pub enum Value {
     Size(u64),
     /// A fraction, so `80%` is 0.8. Never negative.
     Percent(f64),
+    /// A color, like `#88c0d0`.
     Color(Color),
     /// An unquoted word other than `true` or `false`, such as `warn`.
     Choice(String),

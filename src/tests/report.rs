@@ -4,11 +4,16 @@ use super::MemoryFiles;
 use crate::{Options, Style, load};
 
 fn report(files: &MemoryFiles, style: Style) -> String {
-    load(files, "/etc/app.kugi", &Options::default()).unwrap_err().report(style)
+    load(files, "/etc/app.kugi", &Options::default())
+        .unwrap_err()
+        .report(style)
 }
 
 fn plain(text: &str) -> String {
-    report(&MemoryFiles::default().with("/etc/app.kugi", text), Style::Plain)
+    report(
+        &MemoryFiles::default().with("/etc/app.kugi", text),
+        Style::Plain,
+    )
 }
 
 // Lines between the places are skipped with ..., and line numbers line
@@ -52,7 +57,10 @@ fn reports_show_each_place_with_its_line() {
 #[test]
 fn reports_name_each_file_they_point_into() {
     let files = MemoryFiles::default()
-        .with("/etc/app.kugi", ":: version 1\n:: include \"defaults.kugi\"\nlock \"swaylock\"")
+        .with(
+            "/etc/app.kugi",
+            ":: version 1\n:: include \"defaults.kugi\"\nlock \"swaylock\"",
+        )
         .with("/etc/defaults.kugi", ":: version 1\nlock { timeout 5m }");
     assert_eq!(
         report(&files, Style::Plain),
@@ -76,7 +84,10 @@ fn reports_name_each_file_they_point_into() {
 #[test]
 fn markers_line_up_after_tabs_and_wide_characters() {
     let report = plain(":: version 1\nlock {\n\tname \"日本\" 5M\n}");
-    assert!(report.contains("3 |     name \"日本\" 5M\n  |                  ^\n"), "{report}");
+    assert!(
+        report.contains("3 |     name \"日本\" 5M\n  |                  ^\n"),
+        "{report}"
+    );
 }
 
 // A main file that couldn't be read has no lines to show.

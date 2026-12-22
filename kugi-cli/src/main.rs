@@ -41,7 +41,9 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         [] => usage("a command is needed"),
-        [command @ ("check" | "eval" | "get" | "fmt"), ..] => usage(&format!("{command} takes different arguments")),
+        [command @ ("check" | "eval" | "get" | "fmt"), ..] => {
+            usage(&format!("{command} takes different arguments"))
+        }
         [command, ..] => usage(&format!("unknown command {command}")),
     }
 }

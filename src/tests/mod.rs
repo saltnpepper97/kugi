@@ -43,13 +43,19 @@ impl MemoryFiles {
     }
 
     fn is_folder(&self, path: &str) -> bool {
-        self.files.keys().any(|file| file.strip_prefix(path).is_some_and(|rest| rest.starts_with('/')))
+        self.files.keys().any(|file| {
+            file.strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
     }
 }
 
 impl Files for MemoryFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>, FileError> {
-        let text = self.files.get(self.follow(path)).ok_or(FileError::NotFound)?;
+        let text = self
+            .files
+            .get(self.follow(path))
+            .ok_or(FileError::NotFound)?;
         Ok(text.clone().into_bytes())
     }
 
@@ -67,7 +73,14 @@ impl Files for MemoryFiles {
             return Err(FileError::NotFound);
         }
         let prefix = alloc::format!("{folder}/");
-        let names = self.files.keys().chain(self.links.keys()).filter_map(|path| path.strip_prefix(&prefix));
-        Ok(names.filter(|name| !name.contains('/')).map(String::from).collect())
+        let names = self
+            .files
+            .keys()
+            .chain(self.links.keys())
+            .filter_map(|path| path.strip_prefix(&prefix));
+        Ok(names
+            .filter(|name| !name.contains('/'))
+            .map(String::from)
+            .collect())
     }
 }

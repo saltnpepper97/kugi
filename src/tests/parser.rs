@@ -15,7 +15,13 @@ fn parse_ok(text: &str) -> Document {
 
 fn parse_err(text: &str) -> (Error, Position) {
     let (error, at) = parse_exact_err(&format!("{VERSION_LINE}{text}"));
-    (error, Position { line: at.line - 1, ..at })
+    (
+        error,
+        Position {
+            line: at.line - 1,
+            ..at
+        },
+    )
 }
 
 /// Parses `text` exactly as given, with no version line added.
@@ -34,9 +40,15 @@ fn warnings(text: &str) -> Vec<(Code, Position)> {
         .warnings
         .iter()
         .map(|warning| {
-            assert_eq!(warning.severity, crate::Severity::Warning);
-            let at = sources.position(warning.primary.span);
-            (warning.code, Position { line: at.line - 1, ..at })
+            assert_eq!(warning.severity(), crate::Severity::Warning);
+            let at = sources.position(warning.primary().span);
+            (
+                warning.code(),
+                Position {
+                    line: at.line - 1,
+                    ..at
+                },
+            )
         })
         .collect()
 }
@@ -45,7 +57,7 @@ fn parse_exact_err(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
     let error = parse(&sources, file, &Limits::default()).expect_err(text);
-    let at = sources.position(error.primary.span);
+    let at = sources.position(error.primary().span);
     (error, at)
 }
 
@@ -53,7 +65,7 @@ fn parse_exact_err(text: &str) -> (Error, Position) {
 fn assert_errors(code: Code, cases: &[(&str, usize, usize)]) {
     for &(text, line, column) in cases {
         let (error, at) = parse_err(text);
-        assert_eq!(error.code, code, "{text:?}");
+        assert_eq!(error.code(), code, "{text:?}");
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
 }
@@ -63,7 +75,9 @@ fn assert_errors(code: Code, cases: &[(&str, usize, usize)]) {
 fn shape(entries: &[Entry]) -> String {
     let mut out = Vec::new();
     for entry in entries {
-        let Entry::Statement(statement) = entry else { continue };
+        let Entry::Statement(statement) = entry else {
+            continue;
+        };
         let mut text = String::new();
         if statement.off.is_some() {
             text += "-- ";
@@ -118,13 +132,13 @@ fn malformed_settings_are_syntax_errors() {
     assert_errors(
         Code::Syntax,
         &[
-            ("debounce\n", 1, 1),        // no value
-            ("debounce // soon", 1, 1),  // no value before the comment
-            ("a 1, b 2", 1, 4),          // top level uses new lines
+            ("debounce\n", 1, 1),            // no value
+            ("debounce // soon", 1, 1),      // no value before the comment
+            ("a 1, b 2", 1, 4),              // top level uses new lines
             ("bind\"Super+q\" close", 1, 1), // no space before the value
-            ("debounce 5s 10s", 1, 13),  // two values
-            ("timeout +5", 1, 9),        // leading +
-            ("5s", 1, 1),                // no key
+            ("debounce 5s 10s", 1, 13),      // two values
+            ("timeout +5", 1, 9),            // leading +
+            ("5s", 1, 1),                    // no key
         ],
     );
 }
@@ -133,8 +147,12 @@ fn malformed_settings_are_syntax_errors() {
 #[test]
 fn blocks_nest_on_one_line_or_many() {
     let one_line = parse_shape("lock-screen { timeout 5m, notify { before 10s, }, }");
-    let many = parse_shape("lock-screen {\n  timeout 5m\n  // soon\n  notify {\n    before 10s\n  }\n}");
-    assert_eq!(one_line, "lock-screen {timeout Duration(300000); notify {before Duration(10000)}}");
+    let many =
+        parse_shape("lock-screen {\n  timeout 5m\n  // soon\n  notify {\n    before 10s\n  }\n}");
+    assert_eq!(
+        one_line,
+        "lock-screen {timeout Duration(300000); notify {before Duration(10000)}}"
+    );
     assert_eq!(one_line, many);
     assert_eq!(parse_shape("empty {}"), "empty {}");
 }
@@ -158,7 +176,7 @@ fn malformed_blocks_are_syntax_errors() {
             ("a { , }", 1, 5),         // comma with no entry
             ("a { b 1 c 2 }", 1, 9),   // no separator
             ("a { b 1", 1, 3),         // not closed
-            ("a {\n  b 1\n", 1, 3),   // not closed at the end of the file
+            ("a {\n  b 1\n", 1, 3),    // not closed at the end of the file
             ("bind \"x\"close", 1, 6), // no space after the label
             ("a { b }", 1, 5),         // b has no value
         ],
@@ -168,7 +186,9 @@ fn malformed_blocks_are_syntax_errors() {
 #[test]
 fn lists_hold_values_on_one_line_or_many() {
     let one_line = parse_shape("apps [\"mpv\", 'vlc',]\nnested [[1, 2.5], []]\nblocks [{ a 1 }]");
-    let many = parse_shape("apps [\n  \"mpv\" // player\n  'vlc'\n]\nnested [\n  [1, 2.5]\n  []\n]\nblocks [\n  { a 1 }\n]");
+    let many = parse_shape(
+        "apps [\n  \"mpv\" // player\n  'vlc'\n]\nnested [\n  [1, 2.5]\n  []\n]\nblocks [\n  { a 1 }\n]",
+    );
     assert_eq!(
         one_line,
         r#"apps [String("mpv"), String("vlc")]; nested [[Integer(1), Float(2.5)], []]; blocks [{a Integer(1)}]"#,
@@ -179,13 +199,23 @@ fn lists_hold_values_on_one_line_or_many() {
 
 #[test]
 fn plus_and_a_list_appends() {
-    assert_eq!(parse_shape("apps + [\"zoom\"]"), r#"apps + [String("zoom")]"#);
+    assert_eq!(
+        parse_shape("apps + [\"zoom\"]"),
+        r#"apps + [String("zoom")]"#
+    );
     assert_eq!(parse_shape("apps+[\"zoom\"]"), r#"apps + [String("zoom")]"#);
 }
 
 #[test]
 fn plus_without_a_list_is_append_not_list() {
-    assert_errors(Code::AppendNotList, &[("apps + \"zoom\"", 1, 8), ("apps + 5", 1, 8), ("apps +", 1, 6)]);
+    assert_errors(
+        Code::AppendNotList,
+        &[
+            ("apps + \"zoom\"", 1, 8),
+            ("apps + 5", 1, 8),
+            ("apps +", 1, 6),
+        ],
+    );
 }
 
 #[test]
@@ -193,11 +223,11 @@ fn malformed_lists_are_syntax_errors() {
     assert_errors(
         Code::Syntax,
         &[
-            ("apps [1 2]", 1, 9),     // no separator
-            ("apps [1,, 2]", 1, 9),   // two commas
-            ("apps [1, 2", 1, 6),     // not closed
-            ("apps [+5]", 1, 7),      // leading +
-            ("apps [a 1]", 1, 9),     // a setting is not a value
+            ("apps [1 2]", 1, 9),   // no separator
+            ("apps [1,, 2]", 1, 9), // two commas
+            ("apps [1, 2", 1, 6),   // not closed
+            ("apps [+5]", 1, 7),    // leading +
+            ("apps [a 1]", 1, 9),   // a setting is not a value
         ],
     );
 }
@@ -218,11 +248,11 @@ fn double_dash_must_own_its_line() {
     assert_errors(
         Code::Syntax,
         &[
-            ("a { -- b 1 }", 1, 5),          // not first on its line
-            ("apps [1, -- 2]", 1, 10),       // not first on its line
-            ("--timeout 5m", 1, 1),          // no space after it
+            ("a { -- b 1 }", 1, 5),           // not first on its line
+            ("apps [1, -- 2]", 1, 10),        // not first on its line
+            ("--timeout 5m", 1, 1),           // no space after it
             ("a {\n  -- b 1, c 2\n}", 2, 11), // does not end its line
-            ("-- a { b 1 } c", 1, 14),       // does not end its line
+            ("-- a { b 1 } c", 1, 14),        // does not end its line
         ],
     );
 }
@@ -236,7 +266,9 @@ fn directives_are_read_at_the_top_level() {
         .entries
         .iter()
         .filter_map(|entry| match entry {
-            Entry::Directive(directive) => Some((directive.off.is_some(), describe(&directive.kind))),
+            Entry::Directive(directive) => {
+                Some((directive.off.is_some(), describe(&directive.kind)))
+            }
             _ => None,
         })
         .collect();
@@ -244,11 +276,20 @@ fn directives_are_read_at_the_top_level() {
         directives,
         [
             (false, String::from("Version(1)")),
-            (false, String::from("Schema { name: \"stasis\", version: 2 }")),
-            (false, String::from("include /usr/share/stasis/defaults.kugi")),
+            (
+                false,
+                String::from("Schema { name: \"stasis\", version: 2 }")
+            ),
+            (
+                false,
+                String::from("include /usr/share/stasis/defaults.kugi")
+            ),
             (false, String::from("include? conf.d/*.kugi")),
             (true, String::from("include old.kugi")),
-            (false, String::from("Defines { name: \"stasis\", version: 2 }")),
+            (
+                false,
+                String::from("Defines { name: \"stasis\", version: 2 }")
+            ),
         ],
     );
 }
@@ -265,7 +306,10 @@ fn describe(kind: &DirectiveKind) -> String {
 
 #[test]
 fn unknown_directives_are_errors() {
-    assert_errors(Code::UnknownDirective, &[(":: import \"x.kugi\"", 1, 4), (":: includes \"x\"", 1, 4)]);
+    assert_errors(
+        Code::UnknownDirective,
+        &[(":: import \"x.kugi\"", 1, 4), (":: includes \"x\"", 1, 4)],
+    );
 }
 
 #[test]
@@ -274,11 +318,11 @@ fn malformed_directives_are_syntax_errors() {
         Code::Syntax,
         &[
             ("a {\n  :: include \"x\"\n}", 2, 3), // not at the top level
-            (":: include ? \"x\"", 1, 12),         // ? must touch include
-            (":: include 'x'", 1, 12),              // paths are basic strings
-            (":: include", 1, 11),                  // no path
-            (":: schema \"stasis\"", 1, 19),       // no schema version
-            ("::include \"x\"", 1, 3),             // no space after ::
+            (":: include ? \"x\"", 1, 12),        // ? must touch include
+            (":: include 'x'", 1, 12),            // paths are basic strings
+            (":: include", 1, 11),                // no path
+            (":: schema \"stasis\"", 1, 19),      // no schema version
+            ("::include \"x\"", 1, 3),            // no space after ::
         ],
     );
 }
@@ -288,16 +332,16 @@ fn malformed_directives_are_syntax_errors() {
 #[test]
 fn version_line_rules_are_bad_version_errors() {
     let cases = [
-        ("", 1, 1),                              // missing
-        ("// only a comment\n", 1, 1),           // missing
-        ("debounce 5s\n:: version 1", 1, 1),    // not first
-        (":: version 1\n:: version 1", 2, 1),   // repeated
-        (":: version 2", 1, 1),                  // unsupported
-        ("-- :: version 1", 1, 1),               // switched off
+        ("", 1, 1),                           // missing
+        ("// only a comment\n", 1, 1),        // missing
+        ("debounce 5s\n:: version 1", 1, 1),  // not first
+        (":: version 1\n:: version 1", 2, 1), // repeated
+        (":: version 2", 1, 1),               // unsupported
+        ("-- :: version 1", 1, 1),            // switched off
     ];
     for (text, line, column) in cases {
         let (error, at) = parse_exact_err(text);
-        assert_eq!(error.code, Code::BadVersion, "{text:?}");
+        assert_eq!(error.code(), Code::BadVersion, "{text:?}");
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
     // Comments and blank lines may come before it.
@@ -326,7 +370,9 @@ fn ownership(text: &str, entries: &[Entry]) -> Vec<String> {
                     NodeKind::List(elements) => {
                         for element in elements {
                             match element {
-                                Element::Comment(span) => out.push(format!("alone: {}", slice(*span))),
+                                Element::Comment(span) => {
+                                    out.push(format!("alone: {}", slice(*span)))
+                                }
                                 Element::Item(item) => out.push(owned(&item.comments, "item")),
                             }
                         }
@@ -380,14 +426,17 @@ fn a_key_appears_once_per_block() {
 #[test]
 fn duplicate_key_points_at_both_definitions() {
     let (error, _) = parse_err("dpms { }\ndpms { }");
-    assert_eq!(error.message, "dpms is defined twice");
-    assert_eq!(error.related.len(), 1);
-    assert_eq!(error.hint.as_deref(), Some("merge them, or switch one off with --"));
+    assert_eq!(error.message(), "dpms is defined twice");
+    assert_eq!(error.related().len(), 1);
+    assert_eq!(error.hint(), Some("merge them, or switch one off with --"));
 }
 
 #[test]
 fn a_key_is_always_or_never_labeled() {
-    assert_errors(Code::MixedLabels, &[("bind \"Super+q\" close\nbind close", 2, 1)]);
+    assert_errors(
+        Code::MixedLabels,
+        &[("bind \"Super+q\" close\nbind close", 2, 1)],
+    );
 }
 
 // Integers and floats may mix, and an empty list fits any type.
@@ -396,7 +445,11 @@ fn list_items_share_one_type() {
     parse_ok("a [1, 2.5, -3]\nb []\nc [[1], [\"x\"]]\nd [{ x 1 }, { y 2 }]");
     assert_errors(
         Code::MixedList,
-        &[("a [\"mpv\", 5]", 1, 11), ("a [\n  5m\n  80%\n]", 3, 3), ("a [[1], { b 1 }]", 1, 9)],
+        &[
+            ("a [\"mpv\", 5]", 1, 11),
+            ("a [\n  5m\n  80%\n]", 3, 3),
+            ("a [[1], { b 1 }]", 1, 9),
+        ],
     );
 }
 
@@ -411,10 +464,7 @@ fn switched_off_settings_dont_count() {
 #[test]
 fn problems_inside_switched_off_config_are_warnings() {
     let at = |line, column| Position { line, column };
-    assert_eq!(
-        warnings("-- a 1\n-- a 2"),
-        [(Code::DuplicateKey, at(2, 4))],
-    );
+    assert_eq!(warnings("-- a 1\n-- a 2"), [(Code::DuplicateKey, at(2, 4))],);
     assert_eq!(
         warnings("-- dpms {\n  timeout 1m\n  timeout 2m\n}"),
         [(Code::DuplicateKey, at(3, 3))],
@@ -441,13 +491,22 @@ fn value_mistakes_in_switched_off_config_are_still_errors() {
 // caught at the key, before a mistake later inside its block.
 #[test]
 fn errors_are_reported_in_file_order() {
-    assert_errors(Code::DuplicateKey, &[("dpms { }\ndpms {\n  timeout 5M\n}", 2, 1)]);
+    assert_errors(
+        Code::DuplicateKey,
+        &[("dpms { }\ndpms {\n  timeout 5M\n}", 2, 1)],
+    );
     let (error, at) = parse_exact_err("dpms {\n  timeout 5M\n}");
-    assert_eq!((error.code, at), (Code::BadVersion, Position { line: 1, column: 1 }));
+    assert_eq!(
+        (error.code(), at),
+        (Code::BadVersion, Position { line: 1, column: 1 })
+    );
 
     // A stray character later in the file doesn't jump the queue, and
     // one earlier in the file is still reported first.
-    assert_errors(Code::Syntax, &[("debounce\nlater @", 1, 1), ("a @\ndebounce", 1, 3)]);
+    assert_errors(
+        Code::Syntax,
+        &[("debounce\nlater @", 1, 1), ("a @\ndebounce", 1, 3)],
+    );
     assert_errors(Code::DuplicateKey, &[("a 1\na 2\nb \"\\q\"", 2, 1)]);
     assert_errors(Code::BadEscape, &[("a \"\\q\"\na 1\na 2", 1, 4)]);
 }
@@ -457,7 +516,14 @@ fn blocks_and_lists_nest_up_to_the_limit() {
     let nested = |depth: usize| format!("a {}{}", "[".repeat(depth), "]".repeat(depth));
     parse_ok(&nested(64));
     assert_errors(Code::Limit, &[(&nested(65), 1, 67)]);
-    assert_errors(Code::Limit, &[(&format!("a {}1{}", "{ b ".repeat(65), " }".repeat(65)), 1, 259)]);
+    assert_errors(
+        Code::Limit,
+        &[(
+            &format!("a {}1{}", "{ b ".repeat(65), " }".repeat(65)),
+            1,
+            259,
+        )],
+    );
 }
 
 // The limit protects programs reading untrusted files: deep input stops
@@ -465,13 +531,19 @@ fn blocks_and_lists_nest_up_to_the_limit() {
 #[test]
 fn deep_input_stops_at_the_limit() {
     let (error, _) = parse_err(&format!("a {}", "[".repeat(1_000_000)));
-    assert_eq!(error.code, Code::Limit);
+    assert_eq!(error.code(), Code::Limit);
 }
 
 #[test]
 fn apps_can_change_the_nesting_limit() {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", format!("{VERSION_LINE}a [[1]]"));
-    let limits = Limits { nesting: 1, ..Limits::default() };
-    assert_eq!(parse(&sources, file, &limits).unwrap_err().code, Code::Limit);
+    let limits = Limits {
+        nesting: 1,
+        ..Limits::default()
+    };
+    assert_eq!(
+        parse(&sources, file, &limits).unwrap_err().code(),
+        Code::Limit
+    );
 }

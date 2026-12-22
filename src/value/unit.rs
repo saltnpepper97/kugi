@@ -39,7 +39,12 @@ const SIZE_HINT: &str = "size units are B, KB, MB, GB, TB, KiB, MiB, GiB and TiB
 
 /// Reads number-like text that has letters after its digits. A unit ending
 /// in `B` or `b` makes it a size, and anything else a duration.
-pub(super) fn with_unit(negative: bool, body: &str, token: &str, span: Span) -> Result<Value, Error> {
+pub(super) fn with_unit(
+    negative: bool,
+    body: &str,
+    token: &str,
+    span: Span,
+) -> Result<Value, Error> {
     let is_size = body
         .trim_end_matches(|c: char| !c.is_ascii_alphabetic())
         .ends_with(['B', 'b']);
@@ -73,14 +78,30 @@ fn duration(parts: Parts<'_>, token: &str, span: Span) -> Result<Value, Error> {
     let mut total = 0u64;
     let mut previous: Option<usize> = None;
     for part in parts {
-        let digits = if previous.is_some() { unpad(part.digits) } else { part.digits };
+        let digits = if previous.is_some() {
+            unpad(part.digits)
+        } else {
+            part.digits
+        };
         let count = decimal(digits, token, span)?;
         if part.unit.is_empty() {
-            return Err(bad_unit(part.digits_span(span), format!("{} has no unit", part.digits))
-                .with_hint(DURATION_HINT));
+            return Err(bad_unit(
+                part.digits_span(span),
+                format!("{} has no unit", part.digits),
+            )
+            .with_hint(DURATION_HINT));
         }
-        let Some(rank) = DURATION_UNITS.iter().position(|&(unit, _)| unit == part.unit) else {
-            return Err(unknown_unit(&part, span, "duration", &DURATION_UNITS, DURATION_HINT));
+        let Some(rank) = DURATION_UNITS
+            .iter()
+            .position(|&(unit, _)| unit == part.unit)
+        else {
+            return Err(unknown_unit(
+                &part,
+                span,
+                "duration",
+                &DURATION_UNITS,
+                DURATION_HINT,
+            ));
         };
         if let Some(previous) = previous.filter(|&previous| rank <= previous) {
             let message = if rank == previous {
@@ -118,8 +139,11 @@ fn size(mut parts: Parts<'_>, token: &str, span: Span) -> Result<Value, Error> {
     let part = parts.next().expect("a size has letters, so it has a part");
     let count = decimal(part.digits, token, span)?;
     if let Some(extra) = parts.next() {
-        return Err(bad_unit(extra.digits_span(span), format!("{token} has more than one unit"))
-            .with_hint("a size takes one unit, like 1536MiB"));
+        return Err(bad_unit(
+            extra.digits_span(span),
+            format!("{token} has more than one unit"),
+        )
+        .with_hint("a size takes one unit, like 1536MiB"));
     }
     let Some(&(_, bytes)) = SIZE_UNITS.iter().find(|&&(unit, _)| unit == part.unit) else {
         return Err(unknown_unit(&part, span, "size", &SIZE_UNITS, SIZE_HINT));
@@ -166,9 +190,13 @@ impl<'a> Iterator for Parts<'a> {
         if rest.is_empty() {
             return None;
         }
-        let digits_len = rest.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(rest.len());
+        let digits_len = rest
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
         let after = &rest[digits_len..];
-        let unit_len = after.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(after.len());
+        let unit_len = after
+            .find(|c: char| !c.is_ascii_alphabetic())
+            .unwrap_or(after.len());
         let part = Part {
             digits: &rest[..digits_len],
             unit: &after[..unit_len],
@@ -185,9 +213,21 @@ fn bad_unit(span: Span, message: String) -> Error {
 
 /// Units are case-sensitive, so a unit that is only wrong in case gets a
 /// hint naming the right one.
-fn unknown_unit(part: &Part<'_>, span: Span, kind: &str, units: &[(&str, u64)], hint: &str) -> Error {
-    let error = bad_unit(part.unit_span(span), format!("unknown {kind} unit {}", part.unit));
-    match units.iter().find(|&&(unit, _)| unit.eq_ignore_ascii_case(part.unit)) {
+fn unknown_unit(
+    part: &Part<'_>,
+    span: Span,
+    kind: &str,
+    units: &[(&str, u64)],
+    hint: &str,
+) -> Error {
+    let error = bad_unit(
+        part.unit_span(span),
+        format!("unknown {kind} unit {}", part.unit),
+    );
+    match units
+        .iter()
+        .find(|&&(unit, _)| unit.eq_ignore_ascii_case(part.unit))
+    {
         Some((unit, _)) => error.with_hint(format!("units are case-sensitive, so write {unit}")),
         None => error.with_hint(hint),
     }
@@ -199,5 +239,7 @@ fn too_large(token: &str, span: Span, counted_in: &str) -> Error {
         format!("{token} is too large"),
         Label::new(span),
     )
-    .with_hint(format!("it must fit in a signed 64-bit count of {counted_in}"))
+    .with_hint(format!(
+        "it must fit in a signed 64-bit count of {counted_in}"
+    ))
 }

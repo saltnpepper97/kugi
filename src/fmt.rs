@@ -23,7 +23,9 @@ use crate::lexer::{Token, TokenKind, tokenize};
 use crate::limits::Limits;
 use crate::load::LoadError;
 use crate::parser::parse;
-use crate::parser::syntax::{Comments, Directive, DirectiveKind, Element, Entry, Item, Node, NodeKind, Statement};
+use crate::parser::syntax::{
+    Comments, Directive, DirectiveKind, Element, Entry, Item, Node, NodeKind, Statement,
+};
 use crate::source::{Sources, Span};
 use crate::value::Value;
 
@@ -46,7 +48,11 @@ pub fn format(name: &str, bytes: &[u8]) -> Result<String, LoadError> {
         Err(error) => return Err(LoadError { error, sources }),
     };
     let tokens = tokenize(&sources, file).expect("the file parsed, so it lexes");
-    let mut writer = Writer { text: sources.text(file), tokens: &tokens, out: String::new() };
+    let mut writer = Writer {
+        text: sources.text(file),
+        tokens: &tokens,
+        out: String::new(),
+    };
     writer.entries(&parsed.document.entries, 0, true);
     Ok(writer.out)
 }
@@ -70,7 +76,13 @@ impl Writer<'_> {
             let (start, end) = extent(entry);
             if let Some((before, before_end)) = previous {
                 let after_version = top
-                    && matches!(before, Entry::Directive(Directive { kind: DirectiveKind::Version(_), .. }));
+                    && matches!(
+                        before,
+                        Entry::Directive(Directive {
+                            kind: DirectiveKind::Version(_),
+                            ..
+                        })
+                    );
                 if after_version || self.text[before_end..start].matches('\n').count() > 1 {
                     self.out.push('\n');
                 }
@@ -138,9 +150,12 @@ impl Writer<'_> {
             head.push_str(" +");
         }
         head.push(' ');
-        let width = depth * INDENT.len() + head.chars().count() + statement.comments.after.map_or(0, |after| {
-            1 + self.comment(after).chars().count()
-        });
+        let width = depth * INDENT.len()
+            + head.chars().count()
+            + statement
+                .comments
+                .after
+                .map_or(0, |after| 1 + self.comment(after).chars().count());
         head.push_str(&self.value(&statement.value, depth, width));
         head
     }
@@ -196,7 +211,9 @@ impl Writer<'_> {
             NodeKind::List(elements) => elements
                 .iter()
                 .map(|element| match element {
-                    Element::Item(item) if item.comments == Comments::default() => self.inline(&item.value),
+                    Element::Item(item) if item.comments == Comments::default() => {
+                        self.inline(&item.value)
+                    }
                     _ => None,
                 })
                 .collect(),
@@ -212,7 +229,11 @@ impl Writer<'_> {
     /// A block or list with each entry on its own line. The closing
     /// bracket lines up with the line that opened it.
     fn lines(&self, node: &Node, depth: usize) -> String {
-        let mut inner = Writer { text: self.text, tokens: self.tokens, out: String::new() };
+        let mut inner = Writer {
+            text: self.text,
+            tokens: self.tokens,
+            out: String::new(),
+        };
         let close = match &node.kind {
             NodeKind::Block(entries) => {
                 inner.entries(entries, depth + 1, false);
@@ -243,7 +264,8 @@ impl Writer<'_> {
                 Element::Comment(span) => (span.start, span.end),
                 Element::Item(item) => item_extent(item),
             };
-            if previous_end.is_some_and(|before| self.text[before..start].matches('\n').count() > 1) {
+            if previous_end.is_some_and(|before| self.text[before..start].matches('\n').count() > 1)
+            {
                 self.out.push('\n');
             }
             match element {
@@ -267,8 +289,14 @@ impl Writer<'_> {
     /// indent relative to the closing `"""`, so its text doesn't change.
     fn multiline(&self, span: Span, depth: usize) -> String {
         let source = self.source(span);
-        let body_start = source.find('\n').expect("multi-line strings start a new line") + 1;
-        let closing_start = source.rfind('\n').expect("multi-line strings end on their own line") + 1;
+        let body_start = source
+            .find('\n')
+            .expect("multi-line strings start a new line")
+            + 1;
+        let closing_start = source
+            .rfind('\n')
+            .expect("multi-line strings end on their own line")
+            + 1;
         let old_indent = &source[closing_start..source.len() - 3];
         let mut new_indent = String::new();
         for _ in 0..depth {
@@ -279,7 +307,10 @@ impl Writer<'_> {
             for line in source[body_start..closing_start - 1].split('\n') {
                 if !line.trim().is_empty() {
                     text.push_str(&new_indent);
-                    text.push_str(line.strip_prefix(old_indent).expect("the parser checked the indent"));
+                    text.push_str(
+                        line.strip_prefix(old_indent)
+                            .expect("the parser checked the indent"),
+                    );
                 }
                 text.push('\n');
             }
@@ -296,7 +327,10 @@ impl Writer<'_> {
             text.push_str("-- ");
         }
         let span = directive.span;
-        let words = self.tokens.iter().filter(|token| token.span.start >= span.start && token.span.end <= span.end);
+        let words = self
+            .tokens
+            .iter()
+            .filter(|token| token.span.start >= span.start && token.span.end <= span.end);
         for (index, token) in words.enumerate() {
             if index > 0 && token.kind != TokenKind::Question {
                 text.push(' ');

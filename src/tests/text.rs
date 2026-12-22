@@ -9,8 +9,8 @@ fn read(bytes: &[u8]) -> (Sources, Result<crate::FileId, Error>) {
 fn encoding_error_at(bytes: &[u8]) -> Position {
     let (sources, result) = read(bytes);
     let error = result.unwrap_err();
-    assert_eq!(error.code, Code::Encoding);
-    sources.position(error.primary.span)
+    assert_eq!(error.code(), Code::Encoding);
+    sources.position(error.primary().span)
 }
 
 #[test]
@@ -34,7 +34,13 @@ fn lone_cr_is_an_encoding_error() {
 #[test]
 fn invalid_utf8_is_an_encoding_error() {
     let at = encoding_error_at(b"debounce 5s\nmessage \"caf\xC3\"");
-    assert_eq!(at, Position { line: 2, column: 13 });
+    assert_eq!(
+        at,
+        Position {
+            line: 2,
+            column: 13
+        }
+    );
 }
 
 // Every implementation reports the same line, so the first problem in the

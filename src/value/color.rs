@@ -8,9 +8,13 @@ use crate::source::Span;
 /// A color with an alpha channel, which is opaque unless written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Color {
+    /// Red, from 0 to 255.
     pub red: u8,
+    /// Green, from 0 to 255.
     pub green: u8,
+    /// Blue, from 0 to 255.
     pub blue: u8,
+    /// Alpha, from 0 for clear to 255 for solid. Colors without one are solid.
     pub alpha: u8,
 }
 

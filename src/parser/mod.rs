@@ -20,8 +20,8 @@ use crate::value;
 use crate::value::Value;
 use check::{ItemTypes, Keys, Place, Type};
 use syntax::{
-    Comments, Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel, Node,
-    NodeKind, Statement,
+    Comments, Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel,
+    Node, NodeKind, Statement,
 };
 
 /// The Kugi language version this parser reads.
@@ -30,6 +30,7 @@ const VERSION: i64 = 1;
 /// A parsed file and the warnings found in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parsed {
+    /// The file's syntax tree.
     pub document: Document,
     /// Problems inside switched-off config, which don't stop loading.
     pub warnings: Vec<Error>,
@@ -165,7 +166,10 @@ impl Parser<'_> {
 
     /// Whether the next tokens are a directive, switched off or not.
     fn at_directive(&self) -> bool {
-        let ahead = usize::from(self.peek().is_some_and(|token| token.kind == TokenKind::Off));
+        let ahead = usize::from(
+            self.peek()
+                .is_some_and(|token| token.kind == TokenKind::Off),
+        );
         self.peek_at(ahead)
             .is_some_and(|token| token.kind == TokenKind::Directive)
     }
@@ -189,9 +193,15 @@ impl Parser<'_> {
                 let name_text = self.string_argument(name, &mut end)?;
                 let version = self.integer_argument(name, &mut end)?;
                 if self.text_of(name) == "schema" {
-                    DirectiveKind::Schema { name: name_text, version }
+                    DirectiveKind::Schema {
+                        name: name_text,
+                        version,
+                    }
                 } else {
-                    DirectiveKind::Defines { name: name_text, version }
+                    DirectiveKind::Defines {
+                        name: name_text,
+                        version,
+                    }
                 }
             }
             "include" => {
@@ -200,14 +210,19 @@ impl Parser<'_> {
                 });
                 if optional {
                     end = self.bump().span;
-                } else if let Some(question) =
-                    self.peek().filter(|token| token.kind == TokenKind::Question)
+                } else if let Some(question) = self
+                    .peek()
+                    .filter(|token| token.kind == TokenKind::Question)
                 {
                     return Err(syntax(question.span, String::from("? must touch include"))
                         .with_hint("write include? \"path\""));
                 }
                 let path = self.string_argument(name, &mut end)?;
-                DirectiveKind::Include { path, path_span: end, optional }
+                DirectiveKind::Include {
+                    path,
+                    path_span: end,
+                    optional,
+                }
             }
             other => {
                 return Err(Error::new(
@@ -251,7 +266,10 @@ impl Parser<'_> {
         *end = token.span;
         match value::read(self.sources, token)? {
             Value::Integer(number) => Ok(number),
-            _ => Err(syntax(token.span, String::from("a version is a whole number, like 1"))),
+            _ => Err(syntax(
+                token.span,
+                String::from("a version is a whole number, like 1"),
+            )),
         }
     }
 
@@ -260,7 +278,10 @@ impl Parser<'_> {
         match self.peek() {
             Some(token) if !matches!(token.kind, TokenKind::Newline | TokenKind::Comment) => {
                 if token.span.start == after.end {
-                    return Err(syntax(token.span, String::from("put a space before each argument")));
+                    return Err(syntax(
+                        token.span,
+                        String::from("put a space before each argument"),
+                    ));
                 }
                 self.at += 1;
                 Ok(token)
@@ -291,7 +312,9 @@ impl Parser<'_> {
             Some(_) => None,
             None => self.label(&key)?,
         };
-        let label_ref = label.as_ref().map(|label| (label.text.as_str(), label.span));
+        let label_ref = label
+            .as_ref()
+            .map(|label| (label.text.as_str(), label.span));
         keys.check(&key.name, key.span, label_ref, place, &mut self.warnings)?;
 
         let value = self.switched(off.is_some(), |parser| match append {
@@ -366,9 +389,9 @@ impl Parser<'_> {
     /// numbers can't have.
     fn append_sign(&self) -> Option<Token> {
         let plus = self.peek().filter(|token| token.kind == TokenKind::Plus)?;
-        let signs_a_number = self.peek_at(1).is_some_and(|next| {
-            next.kind == TokenKind::Number && next.span.start == plus.span.end
-        });
+        let signs_a_number = self
+            .peek_at(1)
+            .is_some_and(|next| next.kind == TokenKind::Number && next.span.start == plus.span.end);
         (!signs_a_number).then_some(plus)
     }
 
@@ -422,10 +445,11 @@ impl Parser<'_> {
                     span: token.span,
                 })
             }
-            Some(TokenKind::Plus) if self.append_sign().is_none() => {
-                Err(syntax(self.tokens[self.at].span, String::from("numbers have no leading +"))
-                    .with_hint("write 5, not +5"))
-            }
+            Some(TokenKind::Plus) if self.append_sign().is_none() => Err(syntax(
+                self.tokens[self.at].span,
+                String::from("numbers have no leading +"),
+            )
+            .with_hint("write 5, not +5")),
             _ => Err(self.unexpected(found, "expected a value")),
         }
     }
@@ -540,7 +564,10 @@ impl Parser<'_> {
             let open = self.tokens[self.at];
             return Err(Error::new(
                 Code::Limit,
-                format!("blocks and lists nest more than {} levels deep", self.limits.nesting),
+                format!(
+                    "blocks and lists nest more than {} levels deep",
+                    self.limits.nesting
+                ),
                 Label::new(open.span),
             ));
         }
@@ -557,9 +584,14 @@ impl Parser<'_> {
         part: &mut impl FnMut(&mut Self, Part) -> Result<(), Error>,
     ) -> Result<Span, Error> {
         let open = self.bump();
-        let closer = if close == TokenKind::RightBrace { "}" } else { "]" };
+        let closer = if close == TokenKind::RightBrace {
+            "}"
+        } else {
+            "]"
+        };
         let not_closed = || {
-            syntax(open.span, format!("{what} is not closed")).with_hint(format!("close it with {closer}"))
+            syntax(open.span, format!("{what} is not closed"))
+                .with_hint(format!("close it with {closer}"))
         };
         let mut pending = Vec::new();
         loop {
@@ -597,7 +629,9 @@ impl Parser<'_> {
                         Some(token) if token.kind == TokenKind::Newline || token.kind == close => {}
                         None => return Err(not_closed()),
                         found => {
-                            return Err(self.unexpected(found, "expected a comma or the end of the line"));
+                            return Err(
+                                self.unexpected(found, "expected a comma or the end of the line")
+                            );
                         }
                     }
                 }
@@ -613,14 +647,20 @@ impl Parser<'_> {
 
     /// The comment at the end of the entry just read, after one comma.
     fn trailing_comment(&self) -> Option<Span> {
-        let ahead = usize::from(self.peek().is_some_and(|token| token.kind == TokenKind::Comma));
+        let ahead = usize::from(
+            self.peek()
+                .is_some_and(|token| token.kind == TokenKind::Comma),
+        );
         self.peek_at(ahead)
             .filter(|token| token.kind == TokenKind::Comment)
             .map(|token| token.span)
     }
 
     fn skip_comment(&mut self) {
-        if self.peek().is_some_and(|token| token.kind == TokenKind::Comment) {
+        if self
+            .peek()
+            .is_some_and(|token| token.kind == TokenKind::Comment)
+        {
             self.at += 1;
         }
     }
@@ -635,7 +675,10 @@ impl Parser<'_> {
             return Err(syntax(mark.span, String::from("-- must start its line"))
                 .with_hint("put what you switch off on a line of its own"));
         }
-        if self.peek_at(1).is_some_and(|next| next.span.start == mark.span.end) {
+        if self
+            .peek_at(1)
+            .is_some_and(|next| next.span.start == mark.span.end)
+        {
             return Err(syntax(mark.span, String::from("-- needs a space after it")));
         }
         self.at += 1;
@@ -646,14 +689,20 @@ impl Parser<'_> {
     /// follow it.
     fn check_off_ends_line(&self) -> Result<(), Error> {
         let mut ahead = 0;
-        if self.peek().is_some_and(|token| token.kind == TokenKind::Comma) {
+        if self
+            .peek()
+            .is_some_and(|token| token.kind == TokenKind::Comma)
+        {
             ahead = 1;
         }
         match self.peek_at(ahead) {
             None => Ok(()),
             Some(token) if matches!(token.kind, TokenKind::Newline | TokenKind::Comment) => Ok(()),
-            Some(token) => Err(syntax(token.span, String::from("switched-off config must end its line"))
-                .with_hint("move what follows to the next line")),
+            Some(token) => Err(syntax(
+                token.span,
+                String::from("switched-off config must end its line"),
+            )
+            .with_hint("move what follows to the next line")),
         }
     }
 
@@ -703,7 +752,10 @@ impl Parser<'_> {
             Some(token) => (token.span, self.describe(token)),
             None => {
                 let end = self.text.len();
-                (Span::new(self.file, end, end), String::from("the end of the file"))
+                (
+                    Span::new(self.file, end, end),
+                    String::from("the end of the file"),
+                )
             }
         };
         syntax(span, format!("{expected}, found {found}"))

@@ -1,3 +1,5 @@
+//! Tests that run the kugi command the way scripts and people do.
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -25,7 +27,11 @@ impl Folder {
             .output()
             .unwrap();
         let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
-        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+        (
+            output.status.code().unwrap(),
+            text(output.stdout),
+            text(output.stderr),
+        )
     }
 }
 
@@ -39,8 +45,14 @@ fn stasis(name: &str) -> Folder {
     Folder::new(
         name,
         &[
-            ("stasis.kugi", ":: version 1\n:: include \"defaults.kugi\"\ndebounce 5s\nprofile \"gaming\" { debounce 1s }\n-- a 1\n-- a 2\n"),
-            ("defaults.kugi", ":: version 1\nlock { command \"swaylock -f\", timeout 10m }\n"),
+            (
+                "stasis.kugi",
+                ":: version 1\n:: include \"defaults.kugi\"\ndebounce 5s\nprofile \"gaming\" { debounce 1s }\n-- a 1\n-- a 2\n",
+            ),
+            (
+                "defaults.kugi",
+                ":: version 1\nlock { command \"swaylock -f\", timeout 10m }\n",
+            ),
             ("bad.kugi", ":: version 1\ndebounce 5M\n"),
         ],
     )
@@ -55,7 +67,13 @@ fn exit_codes_say_what_went_wrong() {
     assert_eq!(folder.kugi(&["check", "bad.kugi"]).0, 1);
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "nope"]).0, 1);
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "Bad"]).0, 1);
-    for args in [&["check", "gone.kugi"][..], &["check", "."], &["get", "stasis.kugi", "lock..timeout"], &["frob"], &[]] {
+    for args in [
+        &["check", "gone.kugi"][..],
+        &["check", "."],
+        &["get", "stasis.kugi", "lock..timeout"],
+        &["frob"],
+        &[],
+    ] {
         assert_eq!(folder.kugi(args).0, 2, "{args:?}");
     }
 }
@@ -66,10 +84,16 @@ fn check_reports_problems_on_stderr() {
     let folder = stasis("check");
     let (_, stdout, stderr) = folder.kugi(&["check", "stasis.kugi"]);
     assert_eq!(stdout, "stasis.kugi is valid, with 1 included file\n");
-    assert!(stderr.starts_with("warning[duplicate-key]: a is defined twice\n"), "{stderr}");
+    assert!(
+        stderr.starts_with("warning[duplicate-key]: a is defined twice\n"),
+        "{stderr}"
+    );
     let (_, stdout, stderr) = folder.kugi(&["check", "bad.kugi"]);
     assert_eq!(stdout, "");
-    assert!(stderr.starts_with("error[bad-unit]: unknown duration unit M\n --> bad.kugi:2:11\n"), "{stderr}");
+    assert!(
+        stderr.starts_with("error[bad-unit]: unknown duration unit M\n --> bad.kugi:2:11\n"),
+        "{stderr}"
+    );
     assert_eq!(folder.kugi(&["eval", "stasis.kugi"]).2, "");
 }
 
@@ -87,22 +111,64 @@ fn eval_prints_the_merged_json() {
 #[test]
 fn get_prints_one_value() {
     let folder = stasis("get");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "lock.command"]).1, "swaylock -f\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.gaming.debounce"]).1, "1000\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile"]).1, "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.work"]).2, "kugi: profile.work is not set\n  = hint: the only label under profile is gaming\n");
+    assert_eq!(
+        folder.kugi(&["get", "stasis.kugi", "lock.command"]).1,
+        "swaylock -f\n"
+    );
+    assert_eq!(
+        folder
+            .kugi(&["get", "stasis.kugi", "profile.gaming.debounce"])
+            .1,
+        "1000\n"
+    );
+    assert_eq!(
+        folder.kugi(&["get", "stasis.kugi", "profile"]).1,
+        "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n"
+    );
+    assert_eq!(
+        folder.kugi(&["get", "stasis.kugi", "profile.work"]).2,
+        "kugi: profile.work is not set\n  = hint: the only label under profile is gaming\n"
+    );
 }
 
 // fmt rewrites only when something changes, and --check never writes.
 #[test]
 fn fmt_rewrites_files_in_the_standard_layout() {
-    let folder = Folder::new("fmt", &[("messy.kugi", ":: version 1\ndebounce   5s\n"), ("bad.kugi", ":: version 1\ndebounce 5M\n")]);
+    let folder = Folder::new(
+        "fmt",
+        &[
+            ("messy.kugi", ":: version 1\ndebounce   5s\n"),
+            ("bad.kugi", ":: version 1\ndebounce 5M\n"),
+        ],
+    );
     let messy = folder.0.join("messy.kugi");
-    assert_eq!(folder.kugi(&["fmt", "--check", "messy.kugi"]), (1, String::from("messy.kugi is not formatted\n"), String::new()));
-    assert_eq!(fs::read_to_string(&messy).unwrap(), ":: version 1\ndebounce   5s\n");
-    assert_eq!(folder.kugi(&["fmt", "messy.kugi"]).1, "formatted messy.kugi\n");
-    assert_eq!(fs::read_to_string(&messy).unwrap(), ":: version 1\n\ndebounce 5s\n");
-    assert_eq!(folder.kugi(&["fmt", "--check", "messy.kugi"]), (0, String::from("messy.kugi is formatted\n"), String::new()));
+    assert_eq!(
+        folder.kugi(&["fmt", "--check", "messy.kugi"]),
+        (
+            1,
+            String::from("messy.kugi is not formatted\n"),
+            String::new()
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(&messy).unwrap(),
+        ":: version 1\ndebounce   5s\n"
+    );
+    assert_eq!(
+        folder.kugi(&["fmt", "messy.kugi"]).1,
+        "formatted messy.kugi\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&messy).unwrap(),
+        ":: version 1\n\ndebounce 5s\n"
+    );
+    assert_eq!(
+        folder.kugi(&["fmt", "--check", "messy.kugi"]),
+        (0, String::from("messy.kugi is formatted\n"), String::new())
+    );
     assert_eq!(folder.kugi(&["fmt", "bad.kugi"]).0, 1);
-    assert_eq!(fs::read_to_string(folder.0.join("bad.kugi")).unwrap(), ":: version 1\ndebounce 5M\n");
+    assert_eq!(
+        fs::read_to_string(folder.0.join("bad.kugi")).unwrap(),
+        ":: version 1\ndebounce 5M\n"
+    );
 }

@@ -10,10 +10,19 @@ use crate::{Code, Config, Data, Error, Item, Options, Table, load};
 fn layered(texts: &[&str]) -> Result<Config, Error> {
     let mut files = MemoryFiles::default();
     for (index, text) in texts.iter().enumerate() {
-        let next = if index + 1 < texts.len() { format!("\n:: include \"{}.kugi\"", index + 1) } else { String::new() };
-        files = files.with(&format!("/{index}.kugi"), &format!(":: version 1\n{text}{next}"));
+        let next = if index + 1 < texts.len() {
+            format!("\n:: include \"{}.kugi\"", index + 1)
+        } else {
+            String::new()
+        };
+        files = files.with(
+            &format!("/{index}.kugi"),
+            &format!(":: version 1\n{text}{next}"),
+        );
     }
-    load(&files, "/0.kugi", &Options::default()).map(|loaded| loaded.config).map_err(|failed| failed.error)
+    load(&files, "/0.kugi", &Options::default())
+        .map(|loaded| loaded.config)
+        .map_err(|failed| failed.error)
 }
 
 /// The config as compact text: `key: value` joined by `, `, blocks in
@@ -23,7 +32,10 @@ fn render(config: &Config) -> String {
 }
 
 fn table(table: &Table) -> String {
-    let entries: Vec<String> = table.iter().map(|(key, item)| format!("{key}: {}", item_text(item))).collect();
+    let entries: Vec<String> = table
+        .iter()
+        .map(|(key, item)| format!("{key}: {}", item_text(item)))
+        .collect();
     entries.join(", ")
 }
 
@@ -44,14 +56,16 @@ fn layered_text(files: &[&str]) -> String {
 }
 
 fn layered_error(files: &[&str]) -> Code {
-    layered(files).unwrap_err().code
+    layered(files).unwrap_err().code()
 }
 
 // The app never sees switched-off config.
 #[test]
 fn one_file_becomes_one_tree_without_switched_off_config() {
     assert_eq!(
-        layered_text(&["debounce 5s\n-- suspend { timeout 30m }\nlock {\n  timeout 5m\n  -- notify 1\n}\napps [\n  \"mpv\"\n  -- \"vlc\"\n]\nbind \"q\" close\nprofile \"gaming\" { debounce 1s }"]),
+        layered_text(&[
+            "debounce 5s\n-- suspend { timeout 30m }\nlock {\n  timeout 5m\n  -- notify 1\n}\napps [\n  \"mpv\"\n  -- \"vlc\"\n]\nbind \"q\" close\nprofile \"gaming\" { debounce 1s }"
+        ]),
         r#"debounce: Duration(5000), lock: {timeout: Duration(300000)}, apps: [String("mpv")], bind: <q: Choice("close")>, profile: <gaming: {debounce: Duration(1000)}>"#,
     );
 }
@@ -71,17 +85,29 @@ fn later_files_override_earlier_ones() {
 // A key keeps the position where it first appeared; new keys go last.
 #[test]
 fn keys_keep_their_first_position() {
-    assert_eq!(layered_text(&["a 1\nb 2", "c 3\na 4"]), "a: Integer(4), b: Integer(2), c: Integer(3)");
+    assert_eq!(
+        layered_text(&["a 1\nb 2", "c 3\na 4"]),
+        "a: Integer(4), b: Integer(2), c: Integer(3)"
+    );
 }
 
 #[test]
 fn plus_adds_to_the_earlier_list() {
     assert_eq!(
-        layered_text(&["apps [\"mpv\"]\nlock { apps [1] }", "apps + [\"zoom\"]\nlock { apps + [2] }\nnew + [\"x\"]"]),
+        layered_text(&[
+            "apps [\"mpv\"]\nlock { apps [1] }",
+            "apps + [\"zoom\"]\nlock { apps + [2] }\nnew + [\"x\"]"
+        ]),
         r#"apps: [String("mpv"), String("zoom")], lock: {apps: [Integer(1), Integer(2)]}, new: [String("x")]"#,
     );
-    assert_eq!(layered_error(&["apps \"mpv\"", "apps + [\"zoom\"]"]), Code::AppendNotList);
-    assert_eq!(layered_error(&["lock { a 1 }", "lock + [1]"]), Code::AppendNotList);
+    assert_eq!(
+        layered_error(&["apps \"mpv\"", "apps + [\"zoom\"]"]),
+        Code::AppendNotList
+    );
+    assert_eq!(
+        layered_error(&["lock { a 1 }", "lock + [1]"]),
+        Code::AppendNotList
+    );
 }
 
 // A later file can change a value, but not its shape.
@@ -107,7 +133,13 @@ fn json(text: &str) -> String {
 /// A single setting's value as JSON.
 fn json_value(value: &str) -> String {
     let json = json(&format!("a {value}"));
-    String::from(json.trim().strip_prefix("{\n  \"a\": ").unwrap().strip_suffix("\n}").unwrap())
+    String::from(
+        json.trim()
+            .strip_prefix("{\n  \"a\": ")
+            .unwrap()
+            .strip_suffix("\n}")
+            .unwrap(),
+    )
 }
 
 // The spec's mapping table, one row at a time.
@@ -142,7 +174,9 @@ fn values_map_to_json_the_same_way_everywhere() {
 #[test]
 fn blocks_lists_and_labels_become_json_objects_and_arrays() {
     assert_eq!(
-        json("border { width 2, active #88c0d0 }\nbind \"Super+q\" close\nbind \"Super+Return\" { spawn \"foot\" }\napps [\"mpv\", \"zoom\"]\nempty []\nnone {}"),
+        json(
+            "border { width 2, active #88c0d0 }\nbind \"Super+q\" close\nbind \"Super+Return\" { spawn \"foot\" }\napps [\"mpv\", \"zoom\"]\nempty []\nnone {}"
+        ),
         r##"{
   "border": {
     "width": 2,
@@ -168,13 +202,22 @@ fn blocks_lists_and_labels_become_json_objects_and_arrays() {
 
 #[test]
 fn json_strings_escape_what_json_needs() {
-    assert_eq!(json_value(r#""say \"hi\"\n\ttab \\ \u{1} \u{7f} é""#), r#""say \"hi\"\n\ttab \\ \u0001 \u007f é""#);
-    assert_eq!(json("bind \"a\\\"b\" close"), "{\n  \"bind\": {\n    \"a\\\"b\": \"close\"\n  }\n}\n");
+    assert_eq!(
+        json_value(r#""say \"hi\"\n\ttab \\ \u{1} \u{7f} é""#),
+        r#""say \"hi\"\n\ttab \\ \u0001 \u007f é""#
+    );
+    assert_eq!(
+        json("bind \"a\\\"b\" close"),
+        "{\n  \"bind\": {\n    \"a\\\"b\": \"close\"\n  }\n}\n"
+    );
 }
 
 fn get(text: &str, path: &str) -> Result<String, String> {
     let config = layered(&[text]).unwrap();
-    config.get(path).map(|item| format!("{:?}", item.data)).map_err(|error| format!("{error}"))
+    config
+        .get(path)
+        .map(|item| format!("{:?}", item.data))
+        .map_err(|error| format!("{error}"))
 }
 
 // The tree says which parts are labels, so labels need quotes only when
@@ -197,18 +240,40 @@ fn paths_name_one_value() {
 
 #[test]
 fn paths_that_name_nothing_say_why() {
-    let text = "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nprofile \"a b\" { debounce 2s }";
+    let text =
+        "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nprofile \"a b\" { debounce 2s }";
     for (path, message) in [
         ("lock.command", "lock.command is not set"),
-        ("profile.work.debounce", "profile.work is not set\n  = hint: the labels under profile are gaming and \"a b\""),
-        ("lock.\"timeout\"", "lock is not labeled, so write lock.timeout"),
-        ("lock.timeout.more", "lock.timeout is a value, so nothing is inside it"),
-        ("\"gaming\"", "a path starts with a key, not the label \"gaming\""),
+        (
+            "profile.work.debounce",
+            "profile.work is not set\n  = hint: the labels under profile are gaming and \"a b\"",
+        ),
+        (
+            "lock.\"timeout\"",
+            "lock is not labeled, so write lock.timeout",
+        ),
+        (
+            "lock.timeout.more",
+            "lock.timeout is a value, so nothing is inside it",
+        ),
+        (
+            "\"gaming\"",
+            "a path starts with a key, not the label \"gaming\"",
+        ),
         ("lock..timeout", "lock..timeout has an empty part"),
         ("Lock", "Lock is not a key; keys are lowercase kebab-case"),
-        ("profile.a b", "a b needs quotes around it\n  = hint: quote a part with spaces, like bind.\"Super + q\""),
-        ("profile.\"gaming", "profile.\"gaming has a part without its closing \""),
-        ("profile.\"gaming\"x", "profile.\"gaming\"x needs a . after each quoted part"),
+        (
+            "profile.a b",
+            "a b needs quotes around it\n  = hint: quote a part with spaces, like bind.\"Super + q\"",
+        ),
+        (
+            "profile.\"gaming",
+            "profile.\"gaming has a part without its closing \"",
+        ),
+        (
+            "profile.\"gaming\"x",
+            "profile.\"gaming\"x needs a . after each quoted part",
+        ),
     ] {
         assert_eq!(get(text, path), Err(String::from(message)), "{path}");
     }
