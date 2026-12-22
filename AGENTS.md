@@ -1,7 +1,9 @@
 # Working in Kugi
 
-**Design unproven. No pull requests.** Keep feature branches local until
-Dustin explicitly says the design is proven.
+**Early development.** Kugi has not had its initial release. Check the box
+when it ships.
+
+- [ ] Initial release
 
 ## Scope
 
@@ -46,20 +48,32 @@ rule once, and skip code with nothing to get wrong.
 - Commit as you go. Each commit should cover one change and explain why.
   Use conventional prefixes such as feat:, fix:, refactor:, docs:, test:,
   chore: or perf:. Omit AI credits and co-author trailers.
-- For small edits like wording or agent notes, commit on dev and
-  fast-forward main to match.
-- For features, behavior changes and refactors, branch from dev. Use a
-  short name like feat/config-reload or fix/startup-crash. Avoid tool
-  names. Ask Dustin if the scope is unclear.
-- Push only when Dustin asks.
+- Push small changes on dev directly, and a branch only to open its pull
+  request. Otherwise push only when Dustin asks. Push main, dev and the
+  branch a pull request needs, nothing else.
 
-## Merging while the design is unproven
+## Merging
 
-When Dustin asks to merge a significant change, check for divergence
-and unrelated work first. Verify the branch and review the changelog.
-Merge into dev with git merge --no-ff and explain what changed and why
-in the merge message. Fast-forward main to dev, then delete the merged
-local branch. If asked to push, push main and dev only.
+A change is small if one plain sentence covers it, like "read files
+directly instead of from a hardcoded path". Commit small changes straight
+on dev, fast-forward main to dev and, with a remote, push them directly.
+
+A change is larger if it builds something new, like "create a system
+for reloading config", or is release work such as release checks. Put it
+on a branch from dev. Use a short name like feat/config-reload or
+fix/startup-crash. Avoid tool names. Ask Dustin if the scope is unclear.
+
+- With a remote, push the branch, open a pull request into dev and merge
+  it.
+- Without a remote, merge into dev with git merge --no-ff.
+
+Before merging, check for divergence and unrelated work, verify the
+branch and review the changelog. The merge message explains what changed
+and why. Then fast-forward main to dev and delete the merged branch.
+
+Once the initial release box is checked, or Dustin says to use pull
+requests from now on, Kugi is a live project. Open a pull request for
+every change instead of merging directly.
 
 ## Changelog
 
