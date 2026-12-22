@@ -123,3 +123,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `profile."gaming".debounce`, and `Config::get` returns the value one
   names. When a path names nothing, the error says why, such as
   `profile is labeled, so write profile."gaming"`.
+- The `kugi` command, with `check`, `eval` and `get`:
+  - `kugi check <file>` checks a file and its includes. It draws errors
+    and warnings, in color on a terminal unless `NO_COLOR` is set.
+  - `kugi eval <file>` prints the merged config as JSON.
+  - `kugi get <file> <path>` prints one value. Text prints as it is, and
+    anything else as JSON.
+
+  Exit codes are 0 for success, 1 for an invalid config and 2 for a
+  usage or file error. `~/` in includes uses `$HOME`.

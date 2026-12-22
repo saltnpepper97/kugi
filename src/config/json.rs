@@ -23,6 +23,16 @@ impl Config {
     }
 }
 
+impl Item {
+    /// The item as JSON, in the same form as [`Config::to_json`].
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        item(&mut out, self, 0);
+        out.push('\n');
+        out
+    }
+}
+
 fn table(out: &mut String, table: &Table, depth: usize) {
     if table.is_empty() {
         out.push_str("{}");

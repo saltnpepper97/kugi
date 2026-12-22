@@ -8,5 +8,8 @@ license.workspace = true
 name = "kugi"
 path = "src/main.rs"
 
+[dependencies]
+kugi = { path = ".." }
+
 [lints]
 workspace = true
