@@ -1,0 +1,8 @@
+:: version 1
+:: include "defaults.kugi"
+
+debounce 5s
+apps ["mpv"]
+
+:: include? "local.kugi"
+:: include "conf.d/*.kugi"

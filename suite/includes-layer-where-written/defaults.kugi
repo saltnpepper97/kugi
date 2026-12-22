@@ -1,0 +1,4 @@
+:: version 1
+debounce 10s
+lock { timeout 10m, command "swaylock" }
+profile "gaming" { debounce 1s }

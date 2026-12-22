@@ -1,0 +1,7 @@
+:: version 1
+message """
+  Locking soon.
+    Move the mouse to stay.
+
+  Bye.
+  """

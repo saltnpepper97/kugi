@@ -1,0 +1,16 @@
+:: version 1
+name "Stasis"
+raw 'C:\path'
+mode close
+count 42
+negative -7
+hex 0xff
+ratio 1.5
+enabled true
+timeout 1h30m
+short 250ms
+cache 2KiB
+disk 1GB
+volume 80%
+active #88C0D0
+faded #88c0d080

@@ -1,0 +1,3 @@
+:: version 1
+bind "Super+q" close
+bind close

@@ -1,0 +1,18 @@
+{
+  "border": {
+    "width": 2,
+    "active": "#88c0d0ff"
+  },
+  "lock-screen": {
+    "timeout": 300000,
+    "notify": {
+      "before": 10000
+    }
+  },
+  "bind": {
+    "Super+q": "close",
+    "Super+Return": {
+      "spawn": "foot"
+    }
+  }
+}

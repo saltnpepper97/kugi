@@ -1,0 +1,3 @@
+:: version 1
+debounce 5s
+timeout 5M

@@ -1,0 +1,8 @@
+:: version 1
+dpms {
+  timeout 5m
+}
+
+dpms {
+  timeout 6m
+}

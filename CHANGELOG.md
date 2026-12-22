@@ -109,3 +109,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fractions, colors as lowercase `#rrggbbaa`, integers exactly and floats
   as the shortest text that reads back the same. Blocks and labeled
   entries are objects, in the order their keys first appeared.
+- The shared test suite in `suite/`: one folder per case, holding
+  `input.kugi` and either `expected.json` or `expected.error`, which
+  names the code, file and line, like `duplicate-key input.kugi:6`. It
+  starts with a case for every error code and for the main loading
+  rules, and other implementations can run it as it is.

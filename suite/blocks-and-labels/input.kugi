@@ -1,0 +1,10 @@
+:: version 1
+border { width 2, active #88c0d0 }
+
+lock-screen {
+  timeout 5m
+  notify { before 10s }
+}
+
+bind "Super+q" close
+bind "Super+Return" { spawn "foot" }

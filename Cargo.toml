@@ -26,3 +26,6 @@ workspace = true
 default = ["std"]
 # Reading files from the file system. Parsing works without it.
 std = []
+
+[dev-dependencies]
+serde_json = "1.0.157"
