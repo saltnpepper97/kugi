@@ -90,5 +90,5 @@ fn get_prints_one_value() {
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "lock.command"]).1, "swaylock -f\n");
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.gaming.debounce"]).1, "1000\n");
     assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile"]).1, "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n");
-    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.work"]).2, "kugi: profile.work is not set\n  = profile has gaming\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.work"]).2, "kugi: profile.work is not set\n  = hint: the only label under profile is gaming\n");
 }

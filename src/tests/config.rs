@@ -200,13 +200,13 @@ fn paths_that_name_nothing_say_why() {
     let text = "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nprofile \"a b\" { debounce 2s }";
     for (path, message) in [
         ("lock.command", "lock.command is not set"),
-        ("profile.work.debounce", "profile.work is not set\n  = profile has gaming, \"a b\""),
+        ("profile.work.debounce", "profile.work is not set\n  = hint: the labels under profile are gaming and \"a b\""),
         ("lock.\"timeout\"", "lock is not labeled, so write lock.timeout"),
         ("lock.timeout.more", "lock.timeout is a value, so nothing is inside it"),
         ("\"gaming\"", "a path starts with a key, not the label \"gaming\""),
         ("lock..timeout", "lock..timeout has an empty part"),
         ("Lock", "Lock is not a key; keys are lowercase kebab-case"),
-        ("profile.a b", "a b needs quotes around it\n  = quote a part with spaces, like bind.\"Super + q\""),
+        ("profile.a b", "a b needs quotes around it\n  = hint: quote a part with spaces, like bind.\"Super + q\""),
         ("profile.\"gaming", "profile.\"gaming has a part without its closing \""),
         ("profile.\"gaming\"x", "profile.\"gaming\"x needs a . after each quoted part"),
     ] {

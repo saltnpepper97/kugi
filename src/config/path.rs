@@ -58,7 +58,7 @@ impl fmt::Display for PathError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)?;
         if let Some(hint) = &self.hint {
-            write!(f, "\n  = {hint}")?;
+            write!(f, "\n  = hint: {hint}")?;
         }
         Ok(())
     }
@@ -183,5 +183,9 @@ fn labels(key: &str, table: &Table) -> String {
             if plain { String::from(label) } else { format!("{label:?}") }
         })
         .collect();
-    format!("{key} has {}", names.join(", "))
+    match names.as_slice() {
+        [only] => format!("the only label under {key} is {only}"),
+        [rest @ .., last] => format!("the labels under {key} are {} and {last}", rest.join(", ")),
+        [] => format!("{key} has no labels yet"),
+    }
 }
