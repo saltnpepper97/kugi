@@ -75,10 +75,16 @@ impl Error {
         };
 
         for (index, &file) in files.iter().enumerate() {
-            let mut here: Vec<&(&Label, bool)> =
-                labels.iter().filter(|(label, _)| label.span.file == file).collect();
+            let mut here: Vec<&(&Label, bool)> = labels
+                .iter()
+                .filter(|(label, _)| label.span.file == file)
+                .collect();
             here.sort_by_key(|(label, _)| label.span.start);
-            let first = if index == 0 { self.primary.span } else { here[0].0.span };
+            let first = if index == 0 {
+                self.primary.span
+            } else {
+                here[0].0.span
+            };
             let at = sources.position(first);
             let arrow = if index == 0 { "-->" } else { ":::" };
             let _ = writeln!(
@@ -100,8 +106,12 @@ impl Error {
             let mut last_line = None;
             for &&(label, primary) in &here {
                 let line = sources.position(label.span).line;
-                let line_start = text[..label.span.start].rfind('\n').map_or(0, |newline| newline + 1);
-                let line_end = text[line_start..].find('\n').map_or(text.len(), |newline| line_start + newline);
+                let line_start = text[..label.span.start]
+                    .rfind('\n')
+                    .map_or(0, |newline| newline + 1);
+                let line_end = text[line_start..]
+                    .find('\n')
+                    .map_or(text.len(), |newline| line_start + newline);
                 if last_line != Some(line) {
                     if last_line.is_some_and(|last| line > last + 1) {
                         let _ = writeln!(out, "{}", paint.wrap("...", BLUE));
@@ -120,7 +130,11 @@ impl Error {
                 let end = label.span.end.min(line_end);
                 let before = display_width(&text[line_start..label.span.start]);
                 let length = display_width(&text[label.span.start..end]).max(1);
-                let (mark, color) = if primary { ('^', primary_color) } else { ('-', BLUE) };
+                let (mark, color) = if primary {
+                    ('^', primary_color)
+                } else {
+                    ('-', BLUE)
+                };
                 let mut markers: String = core::iter::repeat_n(mark, length).collect();
                 if let Some(label_text) = &label.text {
                     markers.push(' ');

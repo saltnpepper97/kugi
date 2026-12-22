@@ -23,7 +23,10 @@ fn std_files_keep_the_files_contract() {
     names.sort();
     assert_eq!(names, ["a.kugi", "link.kugi"]);
     assert_eq!(files.read(&path("gone.kugi")), Err(FileError::NotFound));
-    assert_eq!(files.real_path(&path("gone.kugi")), Err(FileError::NotFound));
+    assert_eq!(
+        files.real_path(&path("gone.kugi")),
+        Err(FileError::NotFound)
+    );
     assert_eq!(files.list(&path("gone")), Err(FileError::NotFound));
 
     fs::remove_dir_all(&root).unwrap();

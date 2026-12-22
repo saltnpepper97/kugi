@@ -68,11 +68,19 @@ impl fmt::Display for PathError {
 }
 
 fn malformed(message: String) -> PathError {
-    PathError { kind: PathErrorKind::Malformed, message, hint: None }
+    PathError {
+        kind: PathErrorKind::Malformed,
+        message,
+        hint: None,
+    }
 }
 
 fn missing(message: String) -> PathError {
-    PathError { kind: PathErrorKind::Missing, message, hint: None }
+    PathError {
+        kind: PathErrorKind::Missing,
+        message,
+        hint: None,
+    }
 }
 
 impl Path {
@@ -83,10 +91,14 @@ impl Path {
         let mut rest = text;
         loop {
             let part = if let Some(quoted) = rest.strip_prefix('"') {
-                let (label, after) = quoted_part(quoted)
-                    .ok_or_else(|| malformed(format!("{text} has a part without its closing \"")))?;
+                let (label, after) = quoted_part(quoted).ok_or_else(|| {
+                    malformed(format!("{text} has a part without its closing \""))
+                })?;
                 rest = after;
-                Part { text: label, quoted: true }
+                Part {
+                    text: label,
+                    quoted: true,
+                }
             } else {
                 let end = rest.find('.').unwrap_or(rest.len());
                 let plain = &rest[..end];
@@ -97,17 +109,26 @@ impl Path {
                     return Err(PathError {
                         kind: PathErrorKind::Malformed,
                         message: format!("{plain} needs quotes around it"),
-                        hint: Some(String::from("quote a part with spaces, like bind.\"Super + q\"")),
+                        hint: Some(String::from(
+                            "quote a part with spaces, like bind.\"Super + q\"",
+                        )),
                     });
                 }
                 rest = &rest[end..];
-                Part { text: String::from(plain), quoted: false }
+                Part {
+                    text: String::from(plain),
+                    quoted: false,
+                }
             };
             parts.push(part);
             match rest.strip_prefix('.') {
                 Some(after) => rest = after,
                 None if rest.is_empty() => return Ok(Path { parts }),
-                None => return Err(malformed(format!("{text} needs a . after each quoted part"))),
+                None => {
+                    return Err(malformed(format!(
+                        "{text} needs a . after each quoted part"
+                    )));
+                }
             }
         }
     }
@@ -141,7 +162,11 @@ impl Config {
                 (table, labeled) = match &item.data {
                     Data::Block(inner) => (inner, false),
                     Data::Labeled(inner) => (inner, true),
-                    _ => return Err(missing(format!("{walked} is a value, so nothing is inside it"))),
+                    _ => {
+                        return Err(missing(format!(
+                            "{walked} is a value, so nothing is inside it"
+                        )));
+                    }
                 };
             }
             if !labeled {
@@ -172,7 +197,10 @@ fn check_key(part: &Part, walked: &str) -> Result<(), PathError> {
         return Err(missing(message));
     }
     if !is_key(&part.text) {
-        return Err(missing(format!("{} is not a key; keys are lowercase kebab-case", part.text)));
+        return Err(missing(format!(
+            "{} is not a key; keys are lowercase kebab-case",
+            part.text
+        )));
     }
     Ok(())
 }
@@ -182,8 +210,13 @@ fn labels(key: &str, table: &Table) -> String {
     let names: Vec<String> = table
         .iter()
         .map(|(label, _)| {
-            let plain = !label.is_empty() && !label.contains(|c: char| c == '.' || c == '"' || c.is_whitespace());
-            if plain { String::from(label) } else { format!("{label:?}") }
+            let plain = !label.is_empty()
+                && !label.contains(|c: char| c == '.' || c == '"' || c.is_whitespace());
+            if plain {
+                String::from(label)
+            } else {
+                format!("{label:?}")
+            }
         })
         .collect();
     match names.as_slice() {

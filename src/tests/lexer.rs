@@ -51,7 +51,13 @@ fn keys_are_lowercase_kebab_case() {
     for key in ["lock-screen", "a", "x11", "f2-key", "true", "include"] {
         assert_eq!(lex(key), [(TokenKind::Word, key)]);
     }
-    for word in ["lock_screen", "LockScreen", "lock--screen", "lock-", "lock-Screen"] {
+    for word in [
+        "lock_screen",
+        "LockScreen",
+        "lock--screen",
+        "lock-",
+        "lock-Screen",
+    ] {
         let (error, at) = lex_error(word);
         assert_eq!(error.code, Code::Syntax, "{word}");
         assert_eq!(at, Position { line: 1, column: 1 }, "{word}");
@@ -62,7 +68,13 @@ fn keys_are_lowercase_kebab_case() {
 fn stray_characters_are_syntax_errors() {
     let (error, at) = lex_error("monitor-media true\nlog-level = warn");
     assert_eq!(error.code, Code::Syntax);
-    assert_eq!(at, Position { line: 2, column: 11 });
+    assert_eq!(
+        at,
+        Position {
+            line: 2,
+            column: 11
+        }
+    );
 }
 
 #[test]
@@ -70,7 +82,12 @@ fn strings_keep_their_quotes_and_escapes_as_written() {
     use TokenKind::*;
     assert_eq!(
         lex(r#"message "say \"hi\"\t" 'C:\temp' """#),
-        [(Word, "message"), (String, r#""say \"hi\"\t""#), (RawString, r"'C:\temp'"), (String, r#""""#)],
+        [
+            (Word, "message"),
+            (String, r#""say \"hi\"\t""#),
+            (RawString, r"'C:\temp'"),
+            (String, r#""""#)
+        ],
     );
 }
 
@@ -81,19 +98,24 @@ fn multiline_strings_run_to_the_closing_line() {
     let closing = text.rfind("\"\"\"").unwrap() + 3;
     assert_eq!(
         lex(text),
-        [(Word, "message"), (MultilineString, &text[8..closing]), (Newline, "\n"), (Word, "next")],
+        [
+            (Word, "message"),
+            (MultilineString, &text[8..closing]),
+            (Newline, "\n"),
+            (Word, "next")
+        ],
     );
 }
 
 #[test]
 fn bad_strings_are_syntax_errors() {
     let cases = [
-        ("a \"open\nb", 1, 3),       // not closed on its line
-        ("a 'C:\\temp", 1, 3),       // raw string not closed
-        ("a \"x\\", 1, 3),           // backslash at the very end
+        ("a \"open\nb", 1, 3),           // not closed on its line
+        ("a 'C:\\temp", 1, 3),           // raw string not closed
+        ("a \"x\\", 1, 3),               // backslash at the very end
         ("a \"\"\" text\n\"\"\"", 1, 3), // text on the opening line
-        ("a \"\"\"\n text\n", 1, 3), // multi-line not closed
-        ("a \"x\u{7}\"", 1, 5),      // control character
+        ("a \"\"\"\n text\n", 1, 3),     // multi-line not closed
+        ("a \"x\u{7}\"", 1, 5),          // control character
     ];
     for (text, line, column) in cases {
         let (error, at) = lex_error(text);
@@ -104,7 +126,10 @@ fn bad_strings_are_syntax_errors() {
 
 #[test]
 fn number_like_text_is_one_token() {
-    let numbers = ["42", "-3", "1_000", "0xff", "0o644", "0b1010", "1.5", "-0.25", "80%", "12.5%", "300ms", "1h30m", "512KiB", "2GB", "5M"];
+    let numbers = [
+        "42", "-3", "1_000", "0xff", "0o644", "0b1010", "1.5", "-0.25", "80%", "12.5%", "300ms",
+        "1h30m", "512KiB", "2GB", "5M",
+    ];
     for number in numbers {
         assert_eq!(lex(number), [(TokenKind::Number, number)]);
     }
@@ -117,5 +142,11 @@ fn colors_are_one_token() {
     }
     let (error, at) = lex_error("debounce 5s # wait first");
     assert_eq!(error.code, Code::Syntax);
-    assert_eq!(at, Position { line: 1, column: 13 });
+    assert_eq!(
+        at,
+        Position {
+            line: 1,
+            column: 13
+        }
+    );
 }

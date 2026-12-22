@@ -34,7 +34,13 @@ fn lone_cr_is_an_encoding_error() {
 #[test]
 fn invalid_utf8_is_an_encoding_error() {
     let at = encoding_error_at(b"debounce 5s\nmessage \"caf\xC3\"");
-    assert_eq!(at, Position { line: 2, column: 13 });
+    assert_eq!(
+        at,
+        Position {
+            line: 2,
+            column: 13
+        }
+    );
 }
 
 // Every implementation reports the same line, so the first problem in the

@@ -22,8 +22,8 @@ use crate::config::Config;
 use crate::error::{Code, Error, Label};
 use crate::limits::Limits;
 use crate::parser::parse;
-use crate::report::Style;
 use crate::parser::syntax::{DirectiveKind, Entry};
+use crate::report::Style;
 use crate::source::{FileId, Sources, Span};
 
 /// Where the loader gets files. Paths are Unix paths.
@@ -106,7 +106,13 @@ impl core::error::Error for LoadError {}
 pub fn load(files: &dyn Files, path: &str, options: &Options) -> Result<Loaded, LoadError> {
     let mut sources = Sources::new();
     match load_into(&mut sources, files, path, options) {
-        Ok((config, warnings, files, folders)) => Ok(Loaded { config, warnings, files, folders, sources }),
+        Ok((config, warnings, files, folders)) => Ok(Loaded {
+            config,
+            warnings,
+            files,
+            folders,
+            sources,
+        }),
         Err(error) => Err(LoadError { error, sources }),
     }
 }
@@ -134,7 +140,12 @@ pub fn load_file(path: &str) -> Result<Loaded, LoadError> {
 
 type Parts = (Config, Vec<Error>, Vec<String>, Vec<String>);
 
-fn load_into(sources: &mut Sources, files: &dyn Files, path: &str, options: &Options) -> Result<Parts, Error> {
+fn load_into(
+    sources: &mut Sources,
+    files: &dyn Files,
+    path: &str,
+    options: &Options,
+) -> Result<Parts, Error> {
     let mut loader = Loader {
         sources,
         files,
@@ -184,10 +195,19 @@ impl Loader<'_> {
         if let Some(at) = at {
             self.check_new(&real, at)?;
             if self.stack.len() > limits.include_nesting {
-                return Err(limit(at, format!("includes nest more than {} levels deep", limits.include_nesting)));
+                return Err(limit(
+                    at,
+                    format!(
+                        "includes nest more than {} levels deep",
+                        limits.include_nesting
+                    ),
+                ));
             }
             if self.loaded.len() == limits.files {
-                return Err(limit(at, format!("a load reads more than {} files", limits.files)));
+                return Err(limit(
+                    at,
+                    format!("a load reads more than {} files", limits.files),
+                ));
             }
         }
 
@@ -220,7 +240,12 @@ impl Loader<'_> {
             match entry {
                 Entry::Statement(statement) => self.config.apply_statement(statement)?,
                 Entry::Directive(directive) if directive.off.is_none() => {
-                    if let DirectiveKind::Include { path, path_span, optional } = &directive.kind {
+                    if let DirectiveKind::Include {
+                        path,
+                        path_span,
+                        optional,
+                    } = &directive.kind
+                    {
                         self.include(file, path, *path_span, *optional)?;
                     }
                 }
@@ -259,7 +284,10 @@ impl Loader<'_> {
 
         // No match is fine, and so is a folder that isn't there yet: an
         // app watching it sees files added later.
-        let watched = self.files.real_path(folder).unwrap_or_else(|_| folder.to_owned());
+        let watched = self
+            .files
+            .real_path(folder)
+            .unwrap_or_else(|_| folder.to_owned());
         self.check_allowed(&watched, at)?;
         self.folders.push(watched);
         let mut names = match self.files.list(folder) {
@@ -272,7 +300,10 @@ impl Loader<'_> {
         names.sort();
         for name in names {
             let path = format!("{}/{name}", folder.trim_end_matches('/'));
-            let real = self.files.real_path(&path).map_err(|error| missing(at, &path, &error))?;
+            let real = self
+                .files
+                .real_path(&path)
+                .map_err(|error| missing(at, &path, &error))?;
             self.file(&path, real, Some(at))?;
         }
         Ok(())

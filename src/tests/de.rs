@@ -11,11 +11,18 @@ use crate::{Color, Options, load};
 
 fn read<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, String> {
     let files = MemoryFiles::default().with("/app.kugi", &format!(":: version 1\n{text}"));
-    let loaded = load(&files, "/app.kugi", &Options::default()).map_err(|failed| format!("{failed}"))?;
+    let loaded =
+        load(&files, "/app.kugi", &Options::default()).map_err(|failed| format!("{failed}"))?;
     loaded.deserialize::<T>().map_err(|failed| {
         let line = failed.sources.position(failed.error.primary.span).line;
-        let hint = failed.error.hint.map_or(String::new(), |hint| format!(" | {hint}"));
-        format!("{} {line}: {}{hint}", failed.error.code, failed.error.message)
+        let hint = failed
+            .error
+            .hint
+            .map_or(String::new(), |hint| format!(" | {hint}"));
+        format!(
+            "{} {line}: {}{hint}",
+            failed.error.code, failed.error.message
+        )
     })
 }
 
@@ -77,13 +84,29 @@ fn configs_read_into_app_types() {
             debounce: Duration::from_secs(90),
             monitor_media: true,
             inhibit_apps: alloc::vec![String::from("mpv"), String::from("firefox*")],
-            lock_screen: LockScreen { timeout: Duration::from_secs(300), command: String::from("swaylock") },
-            profile: BTreeMap::from([(String::from("gaming"), Profile { debounce: Duration::from_secs(1) })]),
+            lock_screen: LockScreen {
+                timeout: Duration::from_secs(300),
+                command: String::from("swaylock")
+            },
+            profile: BTreeMap::from([(
+                String::from("gaming"),
+                Profile {
+                    debounce: Duration::from_secs(1)
+                }
+            )]),
             bind: BTreeMap::from([
                 (String::from("Super+q"), Action::Close),
-                (String::from("Super+Return"), Action::Spawn(String::from("foot"))),
+                (
+                    String::from("Super+Return"),
+                    Action::Spawn(String::from("foot"))
+                ),
             ]),
-            border: Color { red: 0x88, green: 0xc0, blue: 0xd0, alpha: 0xff },
+            border: Color {
+                red: 0x88,
+                green: 0xc0,
+                blue: 0xd0,
+                alpha: 0xff
+            },
             cache: 2048,
             volume: 0.8,
             ratio: 2.0,
@@ -102,16 +125,46 @@ fn with(line: &str) -> String {
 fn values_that_dont_fit_are_reported_at_their_line() {
     let replaced = |from: &str, to: &str| STASIS.replace(from, to);
     for (text, expected) in [
-        (replaced("debounce 1m30s", "debounce \"90s\""), "bad-value 3: debounce must be a duration, like 5m, but it is text | anything in quotes is text, so write it without them"),
-        (replaced("debounce 1m30s", "debounce 90000"), "bad-value 3: debounce must be a duration, like 5m, but it is an integer"),
-        (replaced("cache 2KiB", "cache 5m"), "bad-value 10: cache must be an integer, but it is a duration | read durations into std::time::Duration"),
-        (replaced("\"swaylock\"", "5"), "bad-value 5: lock-screen.command must be text, but it is an integer"),
-        (replaced("[\"mpv\", \"firefox*\"]", "[1]"), "bad-value 4: inhibit-apps item 1 must be text, but it is an integer"),
-        (replaced("{ debounce 1s }", "{ debounce yes }"), "bad-value 6: profile.gaming.debounce must be a duration, like 5m, but it is a choice"),
-        (replaced("\"Super+q\" close", "\"Super+q\" \"close\""), "bad-value 7: bind.Super+q must be one of close or spawn, but it is text | write close without quotes, since it is a choice"),
-        (replaced("\"Super+q\" close", "\"Super+q\" quit"), "bad-value 7: bind.Super+q can't be quit | it can be close or spawn"),
-        (replaced("monitor-media true", "monitor-media yes"), "bad-value 2: monitor-media must be true or false, but it is a choice"),
-        (replaced("border #88c0d0", "border \"#88c0d0\""), "bad-value 9: border must be a color, like #88c0d0, but it is text | anything in quotes is text, so write it without them"),
+        (
+            replaced("debounce 1m30s", "debounce \"90s\""),
+            "bad-value 3: debounce must be a duration, like 5m, but it is text | anything in quotes is text, so write it without them",
+        ),
+        (
+            replaced("debounce 1m30s", "debounce 90000"),
+            "bad-value 3: debounce must be a duration, like 5m, but it is an integer",
+        ),
+        (
+            replaced("cache 2KiB", "cache 5m"),
+            "bad-value 10: cache must be an integer, but it is a duration | read durations into std::time::Duration",
+        ),
+        (
+            replaced("\"swaylock\"", "5"),
+            "bad-value 5: lock-screen.command must be text, but it is an integer",
+        ),
+        (
+            replaced("[\"mpv\", \"firefox*\"]", "[1]"),
+            "bad-value 4: inhibit-apps item 1 must be text, but it is an integer",
+        ),
+        (
+            replaced("{ debounce 1s }", "{ debounce yes }"),
+            "bad-value 6: profile.gaming.debounce must be a duration, like 5m, but it is a choice",
+        ),
+        (
+            replaced("\"Super+q\" close", "\"Super+q\" \"close\""),
+            "bad-value 7: bind.Super+q must be one of close or spawn, but it is text | write close without quotes, since it is a choice",
+        ),
+        (
+            replaced("\"Super+q\" close", "\"Super+q\" quit"),
+            "bad-value 7: bind.Super+q can't be quit | it can be close or spawn",
+        ),
+        (
+            replaced("monitor-media true", "monitor-media yes"),
+            "bad-value 2: monitor-media must be true or false, but it is a choice",
+        ),
+        (
+            replaced("border #88c0d0", "border \"#88c0d0\""),
+            "bad-value 9: border must be a color, like #88c0d0, but it is text | anything in quotes is text, so write it without them",
+        ),
     ] {
         assert_eq!(read::<Settings>(&text).unwrap_err(), expected, "{text}");
     }
@@ -155,6 +208,12 @@ fn numbers_that_dont_fit_are_out_of_range() {
     struct Small {
         level: u8,
     }
-    assert_eq!(read::<Small>("level 300").unwrap_err(), "out-of-range 2: level is 300, which doesn't fit in u8");
-    assert_eq!(read::<Small>("level -1").unwrap_err(), "out-of-range 2: level is -1, which doesn't fit in u8");
+    assert_eq!(
+        read::<Small>("level 300").unwrap_err(),
+        "out-of-range 2: level is 300, which doesn't fit in u8"
+    );
+    assert_eq!(
+        read::<Small>("level -1").unwrap_err(),
+        "out-of-range 2: level is -1, which doesn't fit in u8"
+    );
 }

@@ -39,7 +39,9 @@ impl Table {
 
     /// Each key and its item, in the order the keys first appeared.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Item)> {
-        self.entries.iter().map(|(name, item)| (name.as_str(), item))
+        self.entries
+            .iter()
+            .map(|(name, item)| (name.as_str(), item))
     }
 
     /// How many keys the table holds.

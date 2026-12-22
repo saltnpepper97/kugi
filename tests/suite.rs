@@ -44,7 +44,9 @@ fn suite() {
 }
 
 fn run(case: &Path) -> Result<(), String> {
-    check(case, &StdFiles, true).and_then(|()| check(case, &Formatted, false)).and_then(|()| formats_once(case))
+    check(case, &StdFiles, true)
+        .and_then(|()| check(case, &Formatted, false))
+        .and_then(|()| formats_once(case))
 }
 
 /// Files from the file system, each formatted as it is read. A file that
@@ -75,7 +77,10 @@ fn formats_once(case: &Path) -> Result<(), String> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "kugi") {
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "kugi")
+            {
                 let name = path.to_str().unwrap();
                 if let Ok(once) = format(name, &fs::read(&path).unwrap()) {
                     if format(name, once.as_bytes()).ok().as_ref() != Some(&once) {
@@ -102,7 +107,8 @@ fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
 
     match (result, expected_json, expected_error) {
         (Ok(loaded), Some(expected), None) => {
-            let expected: Json = serde_json::from_str(&expected).map_err(|error| format!("expected.json: {error}"))?;
+            let expected: Json = serde_json::from_str(&expected)
+                .map_err(|error| format!("expected.json: {error}"))?;
             let actual: Json = serde_json::from_str(&loaded.config.to_json()).unwrap();
             if same(&actual, &expected) {
                 Ok(())
@@ -126,12 +132,20 @@ fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
                 Ok(())
             } else {
                 let formatted = if lines { "" } else { "formatted, " };
-                Err(format!("{formatted}got {actual}, from {}", error.line(sources)))
+                Err(format!(
+                    "{formatted}got {actual}, from {}",
+                    error.line(sources)
+                ))
             }
         }
         (Ok(_), None, Some(expected)) => Err(format!("loaded, but expected {}", expected.trim())),
-        (Err(failed), Some(_), None) => Err(format!("expected a config, got {}", failed.error.line(&failed.sources))),
-        _ => Err(String::from("needs exactly one of expected.json and expected.error")),
+        (Err(failed), Some(_), None) => Err(format!(
+            "expected a config, got {}",
+            failed.error.line(&failed.sources)
+        )),
+        _ => Err(String::from(
+            "needs exactly one of expected.json and expected.error",
+        )),
     }
 }
 
@@ -144,9 +158,13 @@ fn same(actual: &Json, expected: &Json) -> bool {
             (Some(a), Some(b)) if !actual.is_f64() && !expected.is_f64() => a == b,
             _ => a.as_f64().map(f64::to_bits) == b.as_f64().map(f64::to_bits),
         },
-        (Json::Array(a), Json::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        (Json::Array(a), Json::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+        }
         (Json::Object(a), Json::Object(b)) => {
-            a.len() == b.len() && a.iter().all(|(key, value)| b.get(key).is_some_and(|other| same(value, other)))
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| same(value, other)))
         }
         _ => actual == expected,
     }
