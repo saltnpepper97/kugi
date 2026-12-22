@@ -56,3 +56,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `-- ` at the start of a line switches off the setting, block or list
   item after it, which must end its line. Switching off a block's
   opening line switches off the whole block.
+- `::` directives read at the top level: `version`, `schema`, `defines`,
+  `include` and `include?`. An unknown one is an `unknown-directive`
+  error.
+- Every file starts with `:: version 1`. A version line that is missing,
+  not first, repeated, switched off or unsupported is a `bad-version`
+  error.

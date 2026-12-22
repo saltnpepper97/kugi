@@ -2,16 +2,30 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::syntax::{Document, Element, Entry, NodeKind};
+use crate::syntax::{DirectiveKind, Document, Element, Entry, NodeKind};
 use crate::{Code, Error, Position, Sources, parse};
 
+/// The version line the helpers write above each test's text. Lines in
+/// expected positions count from the text given, not from this line.
+const VERSION_LINE: &str = ":: version 1\n";
+
 fn parse_ok(text: &str) -> Document {
+    parse_exact_ok(&format!("{VERSION_LINE}{text}"))
+}
+
+fn parse_err(text: &str) -> (Error, Position) {
+    let (error, at) = parse_exact_err(&format!("{VERSION_LINE}{text}"));
+    (error, Position { line: at.line - 1, ..at })
+}
+
+/// Parses `text` exactly as given, with no version line added.
+fn parse_exact_ok(text: &str) -> Document {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
     parse(&sources, file).unwrap()
 }
 
-fn parse_err(text: &str) -> (Error, Position) {
+fn parse_exact_err(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
     let error = parse(&sources, file).expect_err(text);
@@ -195,4 +209,72 @@ fn double_dash_must_own_its_line() {
             ("-- a { b 1 } c", 1, 14),       // does not end its line
         ],
     );
+}
+
+#[test]
+fn directives_are_read_at_the_top_level() {
+    let document = parse_ok(
+        ":: schema \"stasis\" 2\n:: include \"/usr/share/stasis/defaults.kugi\"\n:: include? \"conf.d/*.kugi\"\n-- :: include \"old.kugi\"\n:: defines \"stasis\" 2",
+    );
+    let directives: Vec<(bool, &DirectiveKind)> = document
+        .entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Directive(directive) => Some((directive.off.is_some(), &directive.kind)),
+            _ => None,
+        })
+        .collect();
+    let include = |path: &str, optional| DirectiveKind::Include { path: String::from(path), optional };
+    assert_eq!(
+        directives,
+        [
+            (false, &DirectiveKind::Version(1)),
+            (false, &DirectiveKind::Schema { name: String::from("stasis"), version: 2 }),
+            (false, &include("/usr/share/stasis/defaults.kugi", false)),
+            (false, &include("conf.d/*.kugi", true)),
+            (true, &include("old.kugi", false)),
+            (false, &DirectiveKind::Defines { name: String::from("stasis"), version: 2 }),
+        ],
+    );
+}
+
+#[test]
+fn unknown_directives_are_errors() {
+    assert_errors(Code::UnknownDirective, &[(":: import \"x.kugi\"", 1, 4), (":: includes \"x\"", 1, 4)]);
+}
+
+#[test]
+fn malformed_directives_are_syntax_errors() {
+    assert_errors(
+        Code::Syntax,
+        &[
+            ("a {\n  :: include \"x\"\n}", 2, 3), // not at the top level
+            (":: include ? \"x\"", 1, 12),         // ? must touch include
+            (":: include 'x'", 1, 12),              // paths are basic strings
+            (":: include", 1, 11),                  // no path
+            (":: schema \"stasis\"", 1, 19),       // no schema version
+            ("::include \"x\"", 1, 3),             // no space after ::
+        ],
+    );
+}
+
+// The version line is required, comes first, appears once, can't be
+// switched off and must name a supported version.
+#[test]
+fn version_line_rules_are_bad_version_errors() {
+    let cases = [
+        ("", 1, 1),                              // missing
+        ("// only a comment\n", 1, 1),           // missing
+        ("debounce 5s\n:: version 1", 1, 1),    // not first
+        (":: version 1\n:: version 1", 2, 1),   // repeated
+        (":: version 2", 1, 1),                  // unsupported
+        ("-- :: version 1", 1, 1),               // switched off
+    ];
+    for (text, line, column) in cases {
+        let (error, at) = parse_exact_err(text);
+        assert_eq!(error.code, Code::BadVersion, "{text:?}");
+        assert_eq!(at, Position { line, column }, "{text:?}");
+    }
+    // Comments and blank lines may come before it.
+    parse_exact_ok("// stasis config\n\n:: version 1 // language\n");
 }

@@ -17,6 +17,8 @@ pub struct Document {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
     Statement(Statement),
+    /// A `::` line. Directives appear only at the top level.
+    Directive(Directive),
     /// A comment that belongs to no statement.
     Comment(Span),
 }
@@ -78,4 +80,26 @@ pub struct Item {
     /// The `--` when the item is switched off.
     pub off: Option<Span>,
     pub value: Node,
+}
+
+/// An instruction to the loader.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Directive {
+    /// The `--` when the directive is switched off.
+    pub off: Option<Span>,
+    pub kind: DirectiveKind,
+    /// From `::` to the end of the directive.
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DirectiveKind {
+    /// `:: version 1`: the Kugi language version.
+    Version(i64),
+    /// `:: schema "stasis" 2`: the schema this file follows.
+    Schema { name: String, version: i64 },
+    /// `:: defines "stasis" 2`: marks a schema file.
+    Defines { name: String, version: i64 },
+    /// `:: include "path"`, or `include?` when a missing file is skipped.
+    Include { path: String, optional: bool },
 }

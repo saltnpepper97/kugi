@@ -15,8 +15,12 @@ use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
 use syntax::{
-    Document, Element, Entry, Item, Key, Label as EntryLabel, Node, NodeKind, Statement,
+    Directive, DirectiveKind, Document, Element, Entry, Item, Key, Label as EntryLabel, Node,
+    NodeKind, Statement,
 };
+
+/// The Kugi language version this parser reads.
+const VERSION: i64 = 1;
 
 /// Parses one file into its syntax tree.
 pub fn parse(sources: &Sources, file: FileId) -> Result<Document, Error> {
@@ -41,6 +45,7 @@ struct Parser<'a> {
 impl Parser<'_> {
     fn document(mut self) -> Result<Document, Error> {
         let mut entries = Vec::new();
+        let mut version: Option<Span> = None;
         while let Some(token) = self.peek() {
             match token.kind {
                 TokenKind::Newline => self.at += 1,
@@ -49,12 +54,129 @@ impl Parser<'_> {
                     self.at += 1;
                 }
                 _ => {
-                    entries.push(Entry::Statement(self.statement()?));
+                    let entry = if self.at_directive() {
+                        Entry::Directive(self.directive()?)
+                    } else {
+                        Entry::Statement(self.statement()?)
+                    };
+                    check_version(&entry, &mut version)?;
+                    entries.push(entry);
                     self.end_of_line()?;
                 }
             }
         }
+        if version.is_none() {
+            return Err(missing_version(Span::new(self.file, 0, 0)));
+        }
         Ok(Document { entries })
+    }
+
+    /// Whether the next tokens are a directive, switched off or not.
+    fn at_directive(&self) -> bool {
+        let ahead = usize::from(self.peek().is_some_and(|token| token.kind == TokenKind::Off));
+        self.peek_at(ahead)
+            .is_some_and(|token| token.kind == TokenKind::Directive)
+    }
+
+    /// `::`, a directive name, then its arguments.
+    fn directive(&mut self) -> Result<Directive, Error> {
+        let off = self.off()?;
+        let marker = self.bump();
+        let name = match self.peek() {
+            Some(token) if token.kind == TokenKind::Word => token,
+            found => return Err(self.unexpected(found, "expected a directive name")),
+        };
+        if name.span.start == marker.span.end {
+            return Err(syntax(name.span, String::from(":: needs a space after it")));
+        }
+        self.at += 1;
+        let mut end = name.span;
+        let kind = match self.text_of(name) {
+            "version" => DirectiveKind::Version(self.integer_argument(name, &mut end)?),
+            "schema" | "defines" => {
+                let name_text = self.string_argument(name, &mut end)?;
+                let version = self.integer_argument(name, &mut end)?;
+                if self.text_of(name) == "schema" {
+                    DirectiveKind::Schema { name: name_text, version }
+                } else {
+                    DirectiveKind::Defines { name: name_text, version }
+                }
+            }
+            "include" => {
+                let optional = self.peek().is_some_and(|token| {
+                    token.kind == TokenKind::Question && token.span.start == name.span.end
+                });
+                if optional {
+                    end = self.bump().span;
+                } else if let Some(question) =
+                    self.peek().filter(|token| token.kind == TokenKind::Question)
+                {
+                    return Err(syntax(question.span, String::from("? must touch include"))
+                        .with_hint("write include? \"path\""));
+                }
+                let path = self.string_argument(name, &mut end)?;
+                DirectiveKind::Include { path, optional }
+            }
+            other => {
+                return Err(Error::new(
+                    Code::UnknownDirective,
+                    format!("unknown directive {other}"),
+                    Label::new(name.span),
+                )
+                .with_hint("directives are version, schema, defines, include and include?"));
+            }
+        };
+        if off.is_some() {
+            self.check_off_ends_line()?;
+        }
+        Ok(Directive {
+            off,
+            kind,
+            span: Span::new(self.file, marker.span.start, end.end),
+        })
+    }
+
+    /// A quoted string argument after `end`, which it then moves past.
+    fn string_argument(&mut self, name: Token, end: &mut Span) -> Result<String, Error> {
+        let token = self.argument(name, *end)?;
+        if token.kind != TokenKind::String {
+            return Err(self.unexpected(Some(token), "expected a quoted string"));
+        }
+        *end = token.span;
+        match value::read(self.sources, token)? {
+            Value::String(text) => Ok(text),
+            _ => unreachable!("string tokens read as strings"),
+        }
+    }
+
+    /// An integer argument after `end`, which it then moves past.
+    fn integer_argument(&mut self, name: Token, end: &mut Span) -> Result<i64, Error> {
+        let token = self.argument(name, *end)?;
+        if token.kind != TokenKind::Number {
+            return Err(self.unexpected(Some(token), "expected a version number"));
+        }
+        *end = token.span;
+        match value::read(self.sources, token)? {
+            Value::Integer(number) => Ok(number),
+            _ => Err(syntax(token.span, String::from("a version is a whole number, like 1"))),
+        }
+    }
+
+    /// The next directive argument, which needs a space before it.
+    fn argument(&mut self, name: Token, after: Span) -> Result<Token, Error> {
+        match self.peek() {
+            Some(token) if !matches!(token.kind, TokenKind::Newline | TokenKind::Comment) => {
+                if token.span.start == after.end {
+                    return Err(syntax(token.span, String::from("put a space before each argument")));
+                }
+                self.at += 1;
+                Ok(token)
+            }
+            found => {
+                let directive = self.text_of(name);
+                Err(self.unexpected(found, &format!("{directive} needs another argument")))
+            }
+        }
     }
 
     /// A key, then an optional label and a value, or `+` and a list.
@@ -103,6 +225,10 @@ impl Parser<'_> {
                 self.at += 1;
                 Ok(token)
             }
+            Some(token) if token.kind == TokenKind::Directive => Err(syntax(
+                token.span,
+                String::from("directives go at the top level"),
+            )),
             found => Err(self.unexpected(found, "expected a key")),
         }
     }
@@ -391,6 +517,45 @@ impl Parser<'_> {
             _ => String::from(self.text_of(token)),
         }
     }
+}
+
+/// Checks the version rules as each top-level entry arrives: the version
+/// line comes first, once, switched on, and names a supported version.
+fn check_version(entry: &Entry, version: &mut Option<Span>) -> Result<(), Error> {
+    let bad = |span: Span, message: String| Error::new(Code::BadVersion, message, Label::new(span));
+    let (directive, number) = match entry {
+        Entry::Directive(directive @ Directive { kind: DirectiveKind::Version(number), .. }) => {
+            (directive, *number)
+        }
+        Entry::Statement(Statement { key, .. }) if version.is_none() => {
+            return Err(missing_version(key.span));
+        }
+        Entry::Directive(directive) if version.is_none() => {
+            return Err(missing_version(directive.span));
+        }
+        _ => return Ok(()),
+    };
+    if let Some(first) = *version {
+        return Err(bad(directive.span, String::from("the version is set twice"))
+            .with_related(Label::new(first).with_text("first set here")));
+    }
+    if let Some(off) = directive.off {
+        return Err(bad(off, String::from("the version line can't be switched off")));
+    }
+    if number != VERSION {
+        return Err(bad(directive.span, format!("Kugi version {number} is not supported"))
+            .with_hint(format!("this implementation reads version {VERSION}")));
+    }
+    *version = Some(directive.span);
+    Ok(())
+}
+
+fn missing_version(span: Span) -> Error {
+    Error::new(
+        Code::BadVersion,
+        String::from("the file must start with :: version 1"),
+        Label::new(span),
+    )
 }
 
 /// Whether a token of this kind can start a value.
