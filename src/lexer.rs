@@ -17,6 +17,11 @@ const TRIPLE_QUOTE: &str = "\"\"\"";
 pub enum TokenKind {
     /// A key, choice, boolean or directive name, such as `lock-screen`.
     Word,
+    /// Text that starts like a number, such as `42`, `-0.25`, `1h30m`,
+    /// `512KiB`, `80%` or `0xff`. The values step decides what it means.
+    Number,
+    /// `#` and the letters and digits after it, such as `#88c0d0`.
+    Color,
     /// `"text"`, quotes included. Escapes are left as written.
     String,
     /// `'text'`, quotes included.
@@ -81,6 +86,12 @@ impl Lexer<'_> {
                 '?' => self.symbol(TokenKind::Question, 1),
                 ':' if self.followed_by(':') => self.symbol(TokenKind::Directive, 2),
                 '-' if self.followed_by('-') => self.symbol(TokenKind::Off, 2),
+                '-' if self.followed_by_digit() => {
+                    self.at += 1;
+                    self.number(start);
+                }
+                '0'..='9' => self.number(start),
+                '#' => self.color()?,
                 '/' if self.followed_by('/') => {
                     self.skip_while(|c| c != '\n');
                     self.push(TokenKind::Comment, start);
@@ -99,11 +110,17 @@ impl Lexer<'_> {
         self.text[self.at..].chars().next()
     }
 
-    /// Whether the character after the current one is `c`.
+    /// The character after the current one.
+    fn peek_second(&self) -> Option<char> {
+        self.text[self.at..].chars().nth(1)
+    }
+
     fn followed_by(&self, c: char) -> bool {
-        let mut rest = self.text[self.at..].chars();
-        rest.next();
-        rest.next() == Some(c)
+        self.peek_second() == Some(c)
+    }
+
+    fn followed_by_digit(&self) -> bool {
+        self.peek_second().is_some_and(|c| c.is_ascii_digit())
     }
 
     fn skip_while(&mut self, keep: impl Fn(char) -> bool) {
@@ -123,6 +140,25 @@ impl Lexer<'_> {
         let start = self.at;
         self.at += len;
         self.push(kind, start);
+    }
+
+    /// Number-like text. Everything that could belong to a number, unit or
+    /// percent is taken, so `5M` or `1.2.3` reach the values step whole and
+    /// get one clear error there.
+    fn number(&mut self, start: usize) {
+        self.skip_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '%'));
+        self.push(TokenKind::Number, start);
+    }
+
+    fn color(&mut self) -> Result<(), Error> {
+        let start = self.at;
+        if !self.peek_second().is_some_and(|c| c.is_ascii_alphanumeric()) {
+            return Err(self.unexpected('#'));
+        }
+        self.at += 1;
+        self.skip_while(|c| c.is_ascii_alphanumeric());
+        self.push(TokenKind::Color, start);
+        Ok(())
     }
 
     /// A key-like word. The whole run of word characters is taken first, so
@@ -232,6 +268,7 @@ impl Lexer<'_> {
         );
         match c {
             '=' | ':' => error.with_hint("write the value after its key, like timeout 5m"),
+            '#' => error.with_hint("comments start with //"),
             _ => error,
         }
     }

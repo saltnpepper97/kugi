@@ -18,3 +18,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Strings close on the line they open, and `"""` strings start their
   text on the next line. Control characters other than tab can't be
   written directly in a string.
+- A `#` comment is a `syntax` error with a hint to use `//`.

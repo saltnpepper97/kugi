@@ -101,3 +101,21 @@ fn bad_strings_are_syntax_errors() {
         assert_eq!(at, Position { line, column }, "{text:?}");
     }
 }
+
+#[test]
+fn number_like_text_is_one_token() {
+    let numbers = ["42", "-3", "1_000", "0xff", "0o644", "0b1010", "1.5", "-0.25", "80%", "12.5%", "300ms", "1h30m", "512KiB", "2GB", "5M"];
+    for number in numbers {
+        assert_eq!(lex(number), [(TokenKind::Number, number)]);
+    }
+}
+
+#[test]
+fn colors_are_one_token() {
+    for color in ["#88c0d0", "#88c0d0cc"] {
+        assert_eq!(lex(color), [(TokenKind::Color, color)]);
+    }
+    let (error, at) = lex_error("debounce 5s # wait first");
+    assert_eq!(error.code, Code::Syntax);
+    assert_eq!(at, Position { line: 1, column: 13 });
+}
