@@ -27,3 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `"""` strings drop the closing line's indentation from every line.
   Each line must start with exactly that indentation, so tabs and spaces
   never mix, and blank lines become empty lines.
+- Integers are signed 64-bit and may be written in decimal, `0x`, `0o`
+  or `0b`, with single underscores between digits. Floats have digits on
+  both sides of the point. Malformed numbers are `syntax` errors, and
+  numbers that are too big are `out-of-range`.

@@ -9,6 +9,7 @@
     expect(dead_code, reason = "the parser reads values from its own step on")
 )]
 
+mod number;
 mod string;
 
 use alloc::string::String;
@@ -21,6 +22,9 @@ use crate::source::Sources;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     String(String),
+    Integer(i64),
+    /// Always finite.
+    Float(f64),
     Boolean(bool),
     /// An unquoted word other than `true` or `false`, such as `warn`.
     Choice(String),
@@ -36,6 +40,7 @@ pub(crate) fn read(sources: &Sources, token: Token) -> Result<Value, Error> {
             "false" => Value::Boolean(false),
             _ => Value::Choice(text.into()),
         }),
+        TokenKind::Number => number::number(text, span),
         TokenKind::String => string::basic(text, span).map(Value::String),
         TokenKind::MultilineString => string::multiline(text, span).map(Value::String),
         TokenKind::RawString => Ok(Value::String(string::raw(text).into())),
