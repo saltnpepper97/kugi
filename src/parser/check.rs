@@ -31,14 +31,14 @@ struct Seen {
 /// Where an entry sits: whether it carries `--` itself, and whether it is
 /// inside a block or list that is switched off.
 #[derive(Clone, Copy)]
-pub(super) struct Place {
+pub(crate) struct Place {
     pub(super) off: bool,
     pub(super) inside_off: bool,
 }
 
 impl Place {
     /// Problems with switched-off config are warnings.
-    fn report(self, error: Error, warnings: &mut Vec<Error>) -> Result<(), Error> {
+    pub(crate) fn report(self, error: Error, warnings: &mut Vec<Error>) -> Result<(), Error> {
         if self.off || self.inside_off {
             warnings.push(error.as_warning());
             Ok(())
@@ -50,14 +50,19 @@ impl Place {
 
 impl Keys {
     /// Checks a new entry's key and label against the block so far.
+    ///
+    /// With `guess`, a live unlabeled key written twice is returned
+    /// instead of reported, since the key may be repeatable: the caller
+    /// decides once it has read the value.
     pub(super) fn check(
         &mut self,
         key: &str,
         key_span: Span,
         label: Option<(&str, Span)>,
         place: Place,
+        guess: bool,
         warnings: &mut Vec<Error>,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<Error>, Error> {
         let labeled = label.is_some();
 
         // A key is either always labeled or never, whether its entries
@@ -79,10 +84,10 @@ impl Keys {
                     .get(key)
                     .is_some_and(|live| live.labeled != labeled);
             return if both_live {
-                place.report(error, warnings)
+                place.report(error, warnings).map(|()| None)
             } else {
                 warnings.push(error.as_warning());
-                Ok(())
+                Ok(None)
             };
         }
 
@@ -105,7 +110,7 @@ impl Keys {
                     labels,
                 },
             );
-            return Ok(());
+            return Ok(None);
         };
         let first = match label {
             None => entry.first,
@@ -113,7 +118,7 @@ impl Keys {
                 Some(&first) => first,
                 None => {
                     entry.labels.insert(String::from(label), span);
-                    return Ok(());
+                    return Ok(None);
                 }
             },
         };
@@ -128,7 +133,10 @@ impl Keys {
         )
         .with_related(Label::new(first).with_text("first defined here"))
         .with_hint("merge them, or switch one off with --");
-        place.report(error, warnings)
+        if guess && label.is_none() && !place.off && !place.inside_off {
+            return Ok(Some(error));
+        }
+        place.report(error, warnings).map(|()| None)
     }
 }
 
@@ -173,7 +181,7 @@ impl ItemTypes {
     }
 }
 
-fn mixed(first: Type, first_span: Span, kind: Type, span: Span) -> Error {
+pub(crate) fn mixed(first: Type, first_span: Span, kind: Type, span: Span) -> Error {
     Error::new(
         Code::MixedList,
         format!("list holds {} and {}", first.plural(), kind.plural()),
@@ -185,7 +193,7 @@ fn mixed(first: Type, first_span: Span, kind: Type, span: Span) -> Error {
 
 /// The type of a list item, for the one-type rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Type {
+pub(crate) enum Type {
     String,
     /// Integers and floats, which may be mixed.
     Number,
@@ -200,7 +208,7 @@ pub(super) enum Type {
 }
 
 impl Type {
-    pub(super) fn of(value: &Value) -> Self {
+    pub(crate) fn of(value: &Value) -> Self {
         match value {
             Value::String(_) => Type::String,
             Value::Integer(_) | Value::Float(_) => Type::Number,

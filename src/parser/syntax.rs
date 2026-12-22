@@ -45,8 +45,6 @@ pub struct Statement {
     pub key: Key,
     /// The label, like `"gaming"` in `profile "gaming" { … }`.
     pub label: Option<Label>,
-    /// The `+` when the statement adds to a list instead of setting it.
-    pub append: Option<Span>,
     /// What the key is set to.
     pub value: Node,
 }

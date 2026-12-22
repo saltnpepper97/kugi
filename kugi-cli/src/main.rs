@@ -4,10 +4,10 @@ use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 use std::{env, fs};
 
-use kugi::{Data, Loaded, PathErrorKind, Style, Value, load_file};
+use kugi::{Data, Loaded, Options, PathErrorKind, Repeatable, Style, Value, load_file_with};
 
 const USAGE: &str = "\
-Usage: kugi <command> <file> [path]
+Usage: kugi <command> <file> [path] [--repeat <path>]...
 
 Commands:
   check <file>         Checks a file and its includes
@@ -15,6 +15,10 @@ Commands:
                        --check, says whether it is in it
   eval <file>          Prints the merged result as JSON
   get <file> <path>    Prints one value, like profile.gaming.debounce
+
+--repeat <path> names a key the app lets repeat, like autostart.once,
+for check, eval and get. Without it, a plain key written twice is a
+warning, and reads as a list.
 
 Exit codes are 0 for success, 1 for an invalid config and 2 for a usage
 or file error.";
@@ -25,11 +29,24 @@ const USAGE_ERROR: u8 = 2;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (args, repeats) = match split_repeats(&args) {
+        Ok(split) => split,
+        Err(problem) => return usage(problem),
+    };
+    let repeatable = if repeats.is_empty() {
+        // The tool doesn't know the app, so it guesses.
+        Repeatable {
+            guess: true,
+            ..Repeatable::default()
+        }
+    } else {
+        Repeatable::new(repeats)
+    };
     match args.as_slice() {
-        ["check", file] => check(file),
-        ["eval", file] => eval(file),
-        ["get", file, path] => get(file, path),
+        ["fmt", ..] if !repeatable.guess => usage("fmt doesn't take --repeat"),
+        ["check", file] => check(file, repeatable),
+        ["eval", file] => eval(file, repeatable),
+        ["get", file, path] => get(file, path, repeatable),
         ["fmt", file] => fmt(file, false),
         ["fmt", "--check", file] => fmt(file, true),
         ["-h" | "--help" | "help"] => {
@@ -48,8 +65,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn check(file: &str) -> ExitCode {
-    run(file, |loaded| {
+/// The arguments without `--repeat` and its paths, and the paths.
+fn split_repeats(args: &[String]) -> Result<(Vec<&str>, Vec<&str>), &'static str> {
+    let mut rest = Vec::new();
+    let mut repeats = Vec::new();
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        if arg == "--repeat" {
+            repeats.push(args.next().ok_or("--repeat needs a path")?);
+        } else {
+            rest.push(arg);
+        }
+    }
+    Ok((rest, repeats))
+}
+
+fn check(file: &str, repeatable: Repeatable) -> ExitCode {
+    run(file, repeatable, |loaded| {
         for warning in &loaded.warnings {
             eprintln!("{}", warning.report(&loaded.sources, style()));
         }
@@ -63,15 +95,15 @@ fn check(file: &str) -> ExitCode {
     })
 }
 
-fn eval(file: &str) -> ExitCode {
-    run(file, |loaded| {
+fn eval(file: &str, repeatable: Repeatable) -> ExitCode {
+    run(file, repeatable, |loaded| {
         print!("{}", loaded.config.to_json());
         ExitCode::SUCCESS
     })
 }
 
-fn get(file: &str, path: &str) -> ExitCode {
-    run(file, |loaded| match loaded.config.get(path) {
+fn get(file: &str, path: &str, repeatable: Repeatable) -> ExitCode {
+    run(file, repeatable, |loaded| match loaded.config.get(path) {
         // Text prints as it is, so scripts can use it directly.
         Ok(item) => {
             match &item.data {
@@ -135,12 +167,16 @@ fn readable(file: &str) -> io::Result<()> {
 
 /// Loads `file` and hands the result to `done`, or draws the error on
 /// stderr.
-fn run(file: &str, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
+fn run(file: &str, repeatable: Repeatable, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
     if let Err(error) = readable(file) {
         eprintln!("kugi: can't read {file}: {}", reason(&error));
         return ExitCode::from(USAGE_ERROR);
     }
-    match load_file(file) {
+    let options = Options {
+        repeatable,
+        ..Options::from_env()
+    };
+    match load_file_with(file, &options) {
         Ok(loaded) => done(&loaded),
         Err(failed) => {
             eprintln!("{}", failed.report(style()));

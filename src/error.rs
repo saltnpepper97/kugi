@@ -24,16 +24,16 @@ pub enum Code {
     BadUnit,
     /// A number doesn't fit in a signed 64-bit integer.
     OutOfRange,
-    /// A key or label repeats in one block of one file.
+    /// A key that isn't repeatable, or a label, repeats in one block of
+    /// one file.
     DuplicateKey,
     /// A key is both labeled and unlabeled in one block.
     MixedLabels,
-    /// A list holds more than one type.
+    /// A list, or a repeatable key across its lines, holds more than one
+    /// type.
     MixedList,
-    /// `+` is used with, or on top of, something that isn't a list.
-    AppendNotList,
     /// A later file changes a block to a plain value, the reverse, or its
-    /// labeling.
+    /// labeling, or a repeatable key is labeled or holds a block.
     ShapeChange,
     /// The version line is missing, not first, repeated or unsupported.
     BadVersion,
@@ -72,7 +72,6 @@ impl Code {
             Code::DuplicateKey => "duplicate-key",
             Code::MixedLabels => "mixed-labels",
             Code::MixedList => "mixed-list",
-            Code::AppendNotList => "append-not-list",
             Code::ShapeChange => "shape-change",
             Code::BadVersion => "bad-version",
             Code::UnknownDirective => "unknown-directive",

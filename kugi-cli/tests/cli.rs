@@ -172,3 +172,34 @@ fn fmt_rewrites_files_in_the_standard_layout() {
         ":: version 1\ndebounce 5M\n"
     );
 }
+
+// Without --repeat the command guesses: a repeated plain key warns and
+// reads as a list. Named with --repeat, it is repeatable and quiet, and
+// any other key written twice is an error again.
+#[test]
+fn repeated_keys_guess_unless_named() {
+    let folder = Folder::new(
+        "repeat",
+        &[(
+            "rook.kugi",
+            ":: version 1\nautostart {\n  once \"rook-shell\"\n  once \"stasis\"\n}\n",
+        )],
+    );
+    let (code, out, err) = folder.kugi(&["eval", "rook.kugi"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("\"once\": [\n      \"rook-shell\",\n      \"stasis\"\n    ]"),
+        "{out}"
+    );
+    let (code, _, err) = folder.kugi(&["check", "rook.kugi"]);
+    assert_eq!(code, 0);
+    assert!(err.contains("warning[duplicate-key]"), "{err}");
+
+    let (code, _, err) = folder.kugi(&["check", "rook.kugi", "--repeat", "autostart.once"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let (code, _, err) = folder.kugi(&["check", "rook.kugi", "--repeat", "autostart.always"]);
+    assert_eq!(code, 1);
+    assert!(err.contains("error[duplicate-key]"), "{err}");
+    let (code, _, _) = folder.kugi(&["check", "rook.kugi", "--repeat"]);
+    assert_eq!(code, 2);
+}

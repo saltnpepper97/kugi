@@ -16,7 +16,7 @@ fn formatted(text: &str) -> String {
 // values, labels and comments keep their text.
 #[test]
 fn files_take_the_standard_layout() {
-    let messy = ":: version 1\n// idle settings\nmonitor-media   true\ndebounce 5s\n\n\ninhibit-apps [ \"mpv\",\"firefox*\", ]\nlock-screen {\n\n  timeout 5m\n      command \"loginctl lock-session\"   // locks\n  notify {before 10s,message \"Locking\",}\n\n}\n-- suspend {\ntimeout 30m\n}\nprofile \"gaming\"{inhibit-apps [\"steam_app_*\"]}\nbind 'Super+q' close\napps + [\"zoom\"]\nduration 1h30m\nmask 0xff\npath 'C:\\Users'\n\n\n";
+    let messy = ":: version 1\n// idle settings\nmonitor-media   true\ndebounce 5s\n\n\ninhibit-apps [ \"mpv\",\"firefox*\", ]\nlock-screen {\n\n  timeout 5m\n      command \"loginctl lock-session\"   // locks\n  notify {before 10s,message \"Locking\",}\n\n}\n-- suspend {\ntimeout 30m\n}\nprofile \"gaming\"{inhibit-apps [\"steam_app_*\"]}\nbind 'Super+q' close\napps   \"zoom\"\napps \"vlc\"\nduration 1h30m\nmask 0xff\npath 'C:\\Users'\n\n\n";
     assert_eq!(
         formatted(messy),
         ":: version 1
@@ -36,7 +36,8 @@ lock-screen {
 }
 profile \"gaming\" { inhibit-apps [\"steam_app_*\"] }
 bind 'Super+q' close
-apps + [\"zoom\"]
+apps \"zoom\"
+apps \"vlc\"
 duration 1h30m
 mask 0xff
 path 'C:\\Users'

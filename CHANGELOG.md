@@ -53,8 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   quoted string after a key is a label when a value follows it on the
   same line, as in `profile "gaming" { … }`.
 - Lists hold values separated by commas or new lines, like blocks.
-  `key + [...]` adds to a list, and `+` followed by anything but a list
-  is an `append-not-list` error.
+- Kugi has no `+`. `key + [...]` is a `syntax` error whose hint says to
+  repeat the key instead when the key is repeatable, and that the list
+  can't be added to when it isn't.
 - `-- ` at the start of a line switches off the setting, block or list
   item after it, which must end its line. Switching off a block's
   opening line switches off the whole block.
@@ -82,9 +83,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   change this and the other limits through `Limits`.
 - Files merge into one config tree. Later files win: blocks merge key by
   key, labeled entries label by label, and any other value, lists
-  included, is replaced. `key + [...]` adds to the earlier list, and a
-  key keeps the position where it first appeared. Switched-off config is
-  left out.
+  included, is replaced. A key keeps the position where it first
+  appeared. Switched-off config is left out.
+- Apps can name repeatable keys by path, like `autostart.once`, through
+  `Options::repeatable` and `Repeatable::new`. Labels are left out of
+  the path, so `profile.inhibit-apps` names the key under every profile.
+  Each line of a repeatable key adds a value or a list's items to one
+  list, which the app always gets as a list. Later files add to it, and
+  an empty list clears everything before it. Lines keep their order and
+  exact duplicates are kept. Items share one type, or it's `mixed-list`,
+  and a repeatable key that is labeled or holds a block or a list in a
+  list is `shape-change`. Every other key stays a `duplicate-key` error
+  when written twice.
 - A later file that turns a block into a value, the reverse, or changes
   whether a key is labeled is a `shape-change` error that names both
   files.
@@ -109,6 +119,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `load_file` is the short way in: it loads from the file system with the
   default options and `$HOME` as the home folder. A load keeps the files
   it read, so a failed load prints as its full report with `{}`.
+  `load_file_with` and `from_file_with` take the app's own options, and
+  `Options::from_env` gives the defaults with `$HOME`.
 - `Config::to_json` writes the config as JSON by the spec's table:
   durations as whole milliseconds, sizes as whole bytes, percents as
   fractions, colors as lowercase `#rrggbbaa`, integers exactly and floats
@@ -137,6 +149,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `kugi eval <file>` prints the merged config as JSON.
   - `kugi get <file> <path>` prints one value. Text prints as it is, and
     anything else as JSON.
+  - `--repeat <path>` names a repeatable key for `check`, `eval` and
+    `get`. Without it, the command guesses: a plain key written twice in
+    a block is a `duplicate-key` warning and reads as a list. A repeated
+    block or label is still an error. `kugi fmt` keeps repeated lines
+    as they are.
 
   Exit codes are 0 for success, 1 for an invalid config and 2 for a
   usage or file error. `~/` in includes uses `$HOME`.

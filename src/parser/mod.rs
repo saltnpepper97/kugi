@@ -3,7 +3,7 @@
 //! The parser reads one file's tokens in order. It stops at the first
 //! error, and keeps comments so tools can print the file back.
 
-mod check;
+pub(crate) mod check;
 pub mod syntax;
 
 use alloc::format;
@@ -15,6 +15,7 @@ use core::cell::Cell;
 
 use crate::lexer::{Token, TokenKind, tokenize_until_error};
 use crate::limits::Limits;
+use crate::repeat::{Repeatable, path_of};
 use crate::source::{FileId, Sources, Span};
 use crate::value;
 use crate::value::Value;
@@ -32,13 +33,23 @@ const VERSION: i64 = 1;
 pub struct Parsed {
     /// The file's syntax tree.
     pub document: Document,
-    /// Problems inside switched-off config, which don't stop loading.
+    /// Problems that don't stop loading: inside switched-off config, or
+    /// keys guessed to be repeatable.
     pub warnings: Vec<Error>,
+    /// The paths of keys written more than once and so guessed to be
+    /// repeatable, when [`Repeatable::guess`] is on.
+    pub guessed: Vec<String>,
 }
 
 /// Parses one file into its syntax tree. The first error, in file order,
-/// stops the parse.
-pub fn parse(sources: &Sources, file: FileId, limits: &Limits) -> Result<Parsed, Error> {
+/// stops the parse. Keys in `repeatable` may be written more than once
+/// in a block.
+pub fn parse(
+    sources: &Sources,
+    file: FileId,
+    limits: &Limits,
+    repeatable: &Repeatable,
+) -> Result<Parsed, Error> {
     let (tokens, lex_error) = tokenize_until_error(sources, file);
     let mut parser = Parser {
         sources,
@@ -51,6 +62,9 @@ pub fn parse(sources: &Sources, file: FileId, limits: &Limits) -> Result<Parsed,
         at: 0,
         inside_off: false,
         warnings: Vec::new(),
+        repeatable,
+        path: String::new(),
+        guessed: Vec::new(),
     };
     let result = parser.document();
     // Tokens stop at a lexer error. Reaching that point means the lexer's
@@ -62,6 +76,7 @@ pub fn parse(sources: &Sources, file: FileId, limits: &Limits) -> Result<Parsed,
     Ok(Parsed {
         document,
         warnings: parser.warnings,
+        guessed: parser.guessed,
     })
 }
 
@@ -79,6 +94,11 @@ struct Parser<'a> {
     /// Whether the parser is inside a switched-off block or list.
     inside_off: bool,
     warnings: Vec<Error>,
+    repeatable: &'a Repeatable,
+    /// The keys of the blocks the parser is inside, joined by dots.
+    path: String,
+    /// Keys guessed to be repeatable, by path.
+    guessed: Vec<String>,
 }
 
 impl Parser<'_> {
@@ -293,8 +313,8 @@ impl Parser<'_> {
         }
     }
 
-    /// A key, then an optional label and a value, or `+` and a list. The
-    /// key and label are checked against `keys` before the value is read.
+    /// A key, then an optional label and a value. The key and label are
+    /// checked against `keys` before the value is read.
     fn statement(&mut self, keys: &mut Keys) -> Result<Statement, Error> {
         let off = self.off()?;
         let place = Place {
@@ -306,27 +326,58 @@ impl Parser<'_> {
             name: String::from(self.text_of(token)),
             span: token.span,
         };
+        let path = path_of(&self.path, &key.name);
+        let repeatable = self.repeatable.contains(&path);
+        if let Some(plus) = self.plus_sign() {
+            return Err(self.no_plus(plus, repeatable));
+        }
 
-        let append = self.append_sign();
-        let label = match append {
-            Some(_) => None,
-            None => self.label(&key)?,
-        };
-        let label_ref = label
-            .as_ref()
-            .map(|label| (label.text.as_str(), label.span));
-        keys.check(&key.name, key.span, label_ref, place, &mut self.warnings)?;
-
-        let value = self.switched(off.is_some(), |parser| match append {
-            Some(plus) => {
-                parser.check_space(&key, key.span, plus)?;
-                parser.appended_list(&key, plus)
+        let label = self.label(&key)?;
+        let mut guessed = None;
+        if repeatable {
+            if let Some(label) = &label {
+                let error = not_plain(&key, label.span, "can't be labeled");
+                place.report(error, &mut self.warnings)?;
             }
-            None => {
+        } else {
+            let label_ref = label
+                .as_ref()
+                .map(|label| (label.text.as_str(), label.span));
+            guessed = keys.check(
+                &key.name,
+                key.span,
+                label_ref,
+                place,
+                self.repeatable.guess,
+                &mut self.warnings,
+            )?;
+        }
+
+        let value = self.switched(off.is_some(), |parser| {
+            parser.within(&path, |parser| {
                 let before_value = label.as_ref().map_or(key.span, |label| label.span);
                 parser.value_after(&key, before_value)
-            }
+            })
         })?;
+        let block = matches!(value.kind, NodeKind::Block(_));
+        if repeatable && block {
+            let error = not_plain(&key, key.span, "can't hold a block");
+            place.report(error, &mut self.warnings)?;
+        }
+        // A repeated key is guessed repeatable only if it could be one.
+        if let Some(duplicate) = guessed {
+            if block {
+                return Err(duplicate);
+            }
+            self.warnings.push(
+                duplicate
+                    .with_hint("it reads as a list if the app lets this key repeat")
+                    .as_warning(),
+            );
+            if !self.guessed.contains(&path) {
+                self.guessed.push(path);
+            }
+        }
         if off.is_some() {
             self.check_off_ends_line()?;
         }
@@ -335,9 +386,32 @@ impl Parser<'_> {
             off,
             key,
             label,
-            append: append.map(|plus| plus.span),
             value,
         })
+    }
+
+    /// Runs `read` inside the block of the key at `path`.
+    fn within<T>(&mut self, path: &str, read: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = core::mem::replace(&mut self.path, String::from(path));
+        let result = read(self);
+        self.path = outer;
+        result
+    }
+
+    /// Kugi has no `+`: a repeatable key is written again instead.
+    fn no_plus(&self, plus: Token, repeatable: bool) -> Error {
+        let hint = if repeatable {
+            "repeat the key instead"
+        } else if self.repeatable.guess {
+            "repeat the key instead, if the app lets it repeat"
+        } else {
+            "this list can't be added to"
+        };
+        syntax(
+            plus.span,
+            String::from("Kugi has no + for adding to a list"),
+        )
+        .with_hint(hint)
     }
 
     /// Runs `read` inside switched-off config when `off` is set.
@@ -385,31 +459,14 @@ impl Parser<'_> {
         }))
     }
 
-    /// A `+` that appends. A `+` touching a number is a sign instead, which
+    /// A `+` after a key. A `+` touching a number is a sign instead, which
     /// numbers can't have.
-    fn append_sign(&self) -> Option<Token> {
+    fn plus_sign(&self) -> Option<Token> {
         let plus = self.peek().filter(|token| token.kind == TokenKind::Plus)?;
         let signs_a_number = self
             .peek_at(1)
             .is_some_and(|next| next.kind == TokenKind::Number && next.span.start == plus.span.end);
         (!signs_a_number).then_some(plus)
-    }
-
-    /// The list after `+`. Anything else is `append-not-list`.
-    fn appended_list(&mut self, key: &Key, plus: Token) -> Result<Node, Error> {
-        self.at += 1;
-        match self.peek() {
-            Some(token) if token.kind == TokenKind::LeftBracket => self.list(),
-            found => {
-                let span = found.map_or(plus.span, |token| token.span);
-                Err(Error::new(
-                    Code::AppendNotList,
-                    format!("{} + needs a list to add", key.name),
-                    Label::new(span),
-                )
-                .with_hint(format!("write {} + [\"item\"]", key.name)))
-            }
-        }
     }
 
     /// The value after `before`, which ends the key or its label.
@@ -445,7 +502,7 @@ impl Parser<'_> {
                     span: token.span,
                 })
             }
-            Some(TokenKind::Plus) if self.append_sign().is_none() => Err(syntax(
+            Some(TokenKind::Plus) if self.plus_sign().is_none() => Err(syntax(
                 self.tokens[self.at].span,
                 String::from("numbers have no leading +"),
             )
@@ -816,6 +873,16 @@ fn starts_value(kind: TokenKind) -> bool {
             | TokenKind::LeftBrace
             | TokenKind::LeftBracket
     )
+}
+
+/// A repeatable key holds plain values only.
+fn not_plain(key: &Key, at: Span, problem: &str) -> Error {
+    Error::new(
+        Code::ShapeChange,
+        format!("{} is repeatable, so it {problem}", key.name),
+        Label::new(at),
+    )
+    .with_hint("each line of a repeatable key adds plain values to one list")
 }
 
 fn syntax(span: Span, message: String) -> Error {

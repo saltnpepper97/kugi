@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::syntax::{DirectiveKind, Document, Element, Entry, NodeKind};
-use crate::{Code, Error, Limits, Position, Sources, parse};
+use crate::{Code, Error, Limits, Parsed, Position, Repeatable, Sources, parse};
 
 /// The version line the helpers write above each test's text. Lines in
 /// expected positions count from the text given, not from this line.
@@ -28,14 +28,23 @@ fn parse_err(text: &str) -> (Error, Position) {
 fn parse_exact_ok(text: &str) -> Document {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
-    parse(&sources, file, &Limits::default()).unwrap().document
+    parse(&sources, file, &Limits::default(), &Repeatable::default())
+        .unwrap()
+        .document
+}
+
+/// Parses `text` below a version line, with these keys repeatable.
+fn parse_repeating(text: &str, repeatable: &Repeatable) -> Result<Parsed, Error> {
+    let mut sources = Sources::new();
+    let file = sources.add("test.kugi", format!("{VERSION_LINE}{text}"));
+    parse(&sources, file, &Limits::default(), repeatable)
 }
 
 /// The codes and positions of the warnings in `text`, which must parse.
 fn warnings(text: &str) -> Vec<(Code, Position)> {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", format!("{VERSION_LINE}{text}"));
-    let parsed = parse(&sources, file, &Limits::default()).unwrap();
+    let parsed = parse(&sources, file, &Limits::default(), &Repeatable::default()).unwrap();
     parsed
         .warnings
         .iter()
@@ -56,7 +65,7 @@ fn warnings(text: &str) -> Vec<(Code, Position)> {
 fn parse_exact_err(text: &str) -> (Error, Position) {
     let mut sources = Sources::new();
     let file = sources.add("test.kugi", text);
-    let error = parse(&sources, file, &Limits::default()).expect_err(text);
+    let error = parse(&sources, file, &Limits::default(), &Repeatable::default()).expect_err(text);
     let at = sources.position(error.primary().span);
     (error, at)
 }
@@ -85,9 +94,6 @@ fn shape(entries: &[Entry]) -> String {
         text += &statement.key.name;
         if let Some(label) = &statement.label {
             text += &format!(" {:?}", label.text);
-        }
-        if statement.append.is_some() {
-            text += " +";
         }
         text += &format!(" {}", node(&statement.value.kind));
         out.push(text);
@@ -197,25 +203,68 @@ fn lists_hold_values_on_one_line_or_many() {
     assert_eq!(parse_shape("apps []"), "apps []");
 }
 
+// Kugi has no +. The hint says what to do instead, which depends on
+// whether the key may repeat.
 #[test]
-fn plus_and_a_list_appends() {
-    assert_eq!(
-        parse_shape("apps + [\"zoom\"]"),
-        r#"apps + [String("zoom")]"#
-    );
-    assert_eq!(parse_shape("apps+[\"zoom\"]"), r#"apps + [String("zoom")]"#);
-}
-
-#[test]
-fn plus_without_a_list_is_append_not_list() {
+fn plus_is_a_syntax_error() {
     assert_errors(
-        Code::AppendNotList,
+        Code::Syntax,
         &[
-            ("apps + \"zoom\"", 1, 8),
-            ("apps + 5", 1, 8),
+            ("apps + [\"zoom\"]", 1, 6),
+            ("apps+[\"zoom\"]", 1, 5),
             ("apps +", 1, 6),
         ],
     );
+    let hint = |repeatable: &Repeatable| {
+        let error = parse_repeating("apps + [\"zoom\"]", repeatable).unwrap_err();
+        String::from(error.hint().unwrap())
+    };
+    assert_eq!(hint(&Repeatable::new(["apps"])), "repeat the key instead");
+    assert_eq!(hint(&Repeatable::default()), "this list can't be added to");
+    let guess = Repeatable {
+        guess: true,
+        ..Repeatable::default()
+    };
+    assert_eq!(
+        hint(&guess),
+        "repeat the key instead, if the app lets it repeat"
+    );
+}
+
+// A repeatable key may repeat in its block, named by its path of keys
+// with labels left out. It can't be labeled or hold a block.
+#[test]
+fn repeatable_keys_repeat_and_hold_plain_values() {
+    let repeatable = Repeatable::new(["profile.apps"]);
+    let text = "profile \"gaming\" {\n  apps \"steam\"\n  apps [\"lutris\"]\n}";
+    assert!(parse_repeating(text, &repeatable).is_ok());
+    // The same name elsewhere stays strict.
+    let strict = parse_repeating("apps \"a\"\napps \"b\"", &repeatable).unwrap_err();
+    assert_eq!(strict.code(), Code::DuplicateKey);
+
+    let labeled = parse_repeating("profile \"g\" { apps \"x\" \"y\" }", &repeatable);
+    assert_eq!(labeled.unwrap_err().code(), Code::ShapeChange);
+    // Switched off, the same problem is a warning.
+    let off = parse_repeating("profile \"g\" {\n  -- apps { a 1 }\n}", &repeatable).unwrap();
+    assert_eq!(off.warnings[0].code(), Code::ShapeChange);
+}
+
+// Tools that don't know the app guess: a plain key written twice is a
+// warning, and the parser reports it as repeatable. A repeated block or
+// label can't be repeatable, so it stays an error.
+#[test]
+fn guessing_allows_keys_that_could_repeat() {
+    let guess = Repeatable {
+        guess: true,
+        ..Repeatable::default()
+    };
+    let parsed = parse_repeating("a { apps \"x\"\n apps [\"y\"] }", &guess).unwrap();
+    assert_eq!(parsed.guessed, ["a.apps"]);
+    assert_eq!(parsed.warnings[0].code(), Code::DuplicateKey);
+    for text in ["dpms { }\ndpms { }", "p \"x\" 1\np \"x\" 2"] {
+        let error = parse_repeating(text, &guess).unwrap_err();
+        assert_eq!(error.code(), Code::DuplicateKey, "{text:?}");
+    }
 }
 
 #[test]
@@ -415,7 +464,6 @@ fn a_key_appears_once_per_block() {
             ("dpms { timeout 5m }\ndpms { timeout 6m }", 2, 1),
             ("a {\n  b 1\n  b 2\n}", 3, 3),
             ("profile \"x\" { }\nprofile \"x\" { }", 2, 1),
-            ("apps [\"a\"]\napps + [\"b\"]", 2, 1), // set and append
         ],
     );
     // The same key in different blocks, and different labels, are fine.
@@ -456,7 +504,7 @@ fn list_items_share_one_type() {
 // A switched-off setting sits beside a live one without clashing.
 #[test]
 fn switched_off_settings_dont_count() {
-    parse_ok("dpms {\n  timeout 6m\n  -- timeout 10m\n}\napps [\"mpv\"]\n-- apps + [\"vlc\"]");
+    parse_ok("dpms {\n  timeout 6m\n  -- timeout 10m\n}\napps [\"mpv\"]\n-- apps [\"vlc\"]");
 }
 
 // Problems among switched-off config are warnings, so they never stop a
@@ -543,7 +591,9 @@ fn apps_can_change_the_nesting_limit() {
         ..Limits::default()
     };
     assert_eq!(
-        parse(&sources, file, &limits).unwrap_err().code(),
+        parse(&sources, file, &limits, &Repeatable::default())
+            .unwrap_err()
+            .code(),
         Code::Limit
     );
 }
