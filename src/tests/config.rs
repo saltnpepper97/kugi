@@ -100,3 +100,75 @@ fn later_files_cant_change_a_shape() {
     // A list may replace a value and the reverse: neither is a block.
     layered(&["apps \"mpv\"", "apps [\"vlc\"]"]).unwrap();
 }
+
+fn json(text: &str) -> String {
+    layered(&[text]).unwrap().to_json()
+}
+
+/// A single setting's value as JSON.
+fn json_value(value: &str) -> String {
+    let json = json(&format!("a {value}"));
+    String::from(json.trim().strip_prefix("{\n  \"a\": ").unwrap().strip_suffix("\n}").unwrap())
+}
+
+// The spec's mapping table, one row at a time.
+#[test]
+fn values_map_to_json_the_same_way_everywhere() {
+    for (kugi, json) in [
+        ("\"text\"", "\"text\""),
+        ("'C:\\raw'", "\"C:\\\\raw\""),
+        ("close", "\"close\""),
+        ("9223372036854775807", "9223372036854775807"),
+        ("0x10", "16"),
+        ("-5", "-5"),
+        ("1.5", "1.5"),
+        ("2.0", "2.0"),
+        ("-0.0", "-0.0"),
+        ("123456789012345678901234.0", "1.2345678901234569e23"),
+        ("0.1", "0.1"),
+        ("true", "true"),
+        ("1h30m", "5400000"),
+        ("250ms", "250"),
+        ("2KiB", "2048"),
+        ("80%", "0.8"),
+        ("#88C0D0", "\"#88c0d0ff\""),
+        ("#88c0d080", "\"#88c0d080\""),
+    ] {
+        assert_eq!(json_value(kugi), json, "{kugi}");
+    }
+}
+
+// Lists are arrays, blocks objects and labeled entries objects keyed by
+// label, in the order keys first appeared.
+#[test]
+fn blocks_lists_and_labels_become_json_objects_and_arrays() {
+    assert_eq!(
+        json("border { width 2, active #88c0d0 }\nbind \"Super+q\" close\nbind \"Super+Return\" { spawn \"foot\" }\napps [\"mpv\", \"zoom\"]\nempty []\nnone {}"),
+        r##"{
+  "border": {
+    "width": 2,
+    "active": "#88c0d0ff"
+  },
+  "bind": {
+    "Super+q": "close",
+    "Super+Return": {
+      "spawn": "foot"
+    }
+  },
+  "apps": [
+    "mpv",
+    "zoom"
+  ],
+  "empty": [],
+  "none": {}
+}
+"##,
+    );
+    assert_eq!(layered(&[""]).unwrap().to_json(), "{}\n");
+}
+
+#[test]
+fn json_strings_escape_what_json_needs() {
+    assert_eq!(json_value(r#""say \"hi\"\n\ttab \\ \u{1} \u{7f} é""#), r#""say \"hi\"\n\ttab \\ \u0001 \u007f é""#);
+    assert_eq!(json("bind \"a\\\"b\" close"), "{\n  \"bind\": {\n    \"a\\\"b\": \"close\"\n  }\n}\n");
+}

@@ -104,3 +104,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `StdFiles` loads from the file system, behind the default `std`
   feature. Without it, parsing and loading work in `no_std` through any
   `Files` the app provides.
+- `Config::to_json` writes the config as JSON by the spec's table:
+  durations as whole milliseconds, sizes as whole bytes, percents as
+  fractions, colors as lowercase `#rrggbbaa`, integers exactly and floats
+  as the shortest text that reads back the same. Blocks and labeled
+  entries are objects, in the order their keys first appeared.
