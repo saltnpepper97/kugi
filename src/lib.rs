@@ -6,6 +6,7 @@ extern crate alloc;
 
 mod error;
 mod source;
+mod text;
 
 pub use error::{Code, Error, Label};
 pub use source::{FileId, Position, Sources, Span};
