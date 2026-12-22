@@ -2,9 +2,15 @@
 //!
 //! The loader never touches the file system itself. It asks the app's
 //! [`Files`] for what it needs, so the core stays `no_std` and tests can
-//! load from memory.
+//! load from memory. With the `std` feature, `StdFiles` reads the file
+//! system.
 
 pub(crate) mod path;
+#[cfg(feature = "std")]
+mod std_files;
+
+#[cfg(feature = "std")]
+pub use std_files::StdFiles;
 
 use alloc::borrow::ToOwned;
 use alloc::format;

@@ -3,6 +3,8 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 mod config;
 mod error;
@@ -19,6 +21,8 @@ pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use limits::Limits;
 pub use load::{FileError, Files, Loaded, Options, load};
+#[cfg(feature = "std")]
+pub use load::StdFiles;
 pub use parser::{Parsed, parse, syntax};
 pub use source::{FileId, Position, Sources, Span};
 pub use value::{Color, Value};

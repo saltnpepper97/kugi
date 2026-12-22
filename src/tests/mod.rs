@@ -4,6 +4,8 @@ mod lexer;
 mod load;
 mod parser;
 mod source;
+#[cfg(all(feature = "std", unix))]
+mod std_files;
 mod text;
 mod value;
 

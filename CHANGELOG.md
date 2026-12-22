@@ -101,3 +101,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or a 1 MiB file by default.
 - A load reports every file it read and every folder a wildcard include
   looked in, so an app can watch them.
+- `StdFiles` loads from the file system, behind the default `std`
+  feature. Without it, parsing and loading work in `no_std` through any
+  `Files` the app provides.
