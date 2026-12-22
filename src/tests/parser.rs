@@ -232,26 +232,35 @@ fn directives_are_read_at_the_top_level() {
     let document = parse_ok(
         ":: schema \"stasis\" 2\n:: include \"/usr/share/stasis/defaults.kugi\"\n:: include? \"conf.d/*.kugi\"\n-- :: include \"old.kugi\"\n:: defines \"stasis\" 2",
     );
-    let directives: Vec<(bool, &DirectiveKind)> = document
+    let directives: Vec<(bool, String)> = document
         .entries
         .iter()
         .filter_map(|entry| match entry {
-            Entry::Directive(directive) => Some((directive.off.is_some(), &directive.kind)),
+            Entry::Directive(directive) => Some((directive.off.is_some(), describe(&directive.kind))),
             _ => None,
         })
         .collect();
-    let include = |path: &str, optional| DirectiveKind::Include { path: String::from(path), optional };
     assert_eq!(
         directives,
         [
-            (false, &DirectiveKind::Version(1)),
-            (false, &DirectiveKind::Schema { name: String::from("stasis"), version: 2 }),
-            (false, &include("/usr/share/stasis/defaults.kugi", false)),
-            (false, &include("conf.d/*.kugi", true)),
-            (true, &include("old.kugi", false)),
-            (false, &DirectiveKind::Defines { name: String::from("stasis"), version: 2 }),
+            (false, String::from("Version(1)")),
+            (false, String::from("Schema { name: \"stasis\", version: 2 }")),
+            (false, String::from("include /usr/share/stasis/defaults.kugi")),
+            (false, String::from("include? conf.d/*.kugi")),
+            (true, String::from("include old.kugi")),
+            (false, String::from("Defines { name: \"stasis\", version: 2 }")),
         ],
     );
+}
+
+/// A directive as short text, leaving out the include path's span.
+fn describe(kind: &DirectiveKind) -> String {
+    match kind {
+        DirectiveKind::Include { path, optional, .. } => {
+            format!("include{} {path}", if *optional { "?" } else { "" })
+        }
+        other => format!("{other:?}"),
+    }
 }
 
 #[test]

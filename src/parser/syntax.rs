@@ -113,5 +113,6 @@ pub enum DirectiveKind {
     /// `:: defines "stasis" 2`: marks a schema file.
     Defines { name: String, version: i64 },
     /// `:: include "path"`, or `include?` when a missing file is skipped.
-    Include { path: String, optional: bool },
+    /// `path_span` covers the quoted path, where include errors point.
+    Include { path: String, path_span: Span, optional: bool },
 }

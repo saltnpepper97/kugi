@@ -15,10 +15,12 @@ use crate::parser::syntax::{Element, Entry, Node, NodeKind, Statement};
 use crate::source::Span;
 
 impl Config {
-    /// Applies the settings in `entries` on top of this config.
-    /// Directives are the loader's job and are passed over here.
-    pub(crate) fn apply(&mut self, entries: &[Entry]) -> Result<(), Error> {
-        apply_entries(&mut self.settings, entries)
+    /// Applies one top-level statement on top of this config.
+    pub(crate) fn apply_statement(&mut self, statement: &Statement) -> Result<(), Error> {
+        if statement.off.is_some() {
+            return Ok(());
+        }
+        apply_statement(&mut self.settings, statement)
     }
 }
 

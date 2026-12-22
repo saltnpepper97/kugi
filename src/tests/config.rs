@@ -2,19 +2,19 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::{Code, Config, Data, Error, Item, Limits, Sources, Table, parse};
+use super::MemoryFiles;
+use crate::{Code, Config, Data, Error, Item, Options, Sources, Table, load};
 
-/// Applies each file's text in order, the way includes layer files. Each
-/// file gets its version line written for it.
-fn layered(files: &[&str]) -> Result<Config, Error> {
-    let mut sources = Sources::new();
-    let mut config = Config::default();
-    for (index, text) in files.iter().enumerate() {
-        let file = sources.add(format!("{index}.kugi"), format!(":: version 1\n{text}"));
-        let parsed = parse(&sources, file, &Limits::default())?;
-        config.apply(&parsed.document.entries)?;
+/// Loads the files in order, each including the next at its end, the way
+/// layered files load. Each file gets its version line written for it.
+fn layered(texts: &[&str]) -> Result<Config, Error> {
+    let mut files = MemoryFiles::default();
+    for (index, text) in texts.iter().enumerate() {
+        let next = if index + 1 < texts.len() { format!("\n:: include \"{}.kugi\"", index + 1) } else { String::new() };
+        files = files.with(&format!("/{index}.kugi"), &format!(":: version 1\n{text}{next}"));
     }
-    Ok(config)
+    let mut sources = Sources::new();
+    Ok(load(&mut sources, &files, "/0.kugi", &Options::default())?.config)
 }
 
 /// The config as compact text: `key: value` joined by `, `, blocks in

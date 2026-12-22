@@ -3,11 +3,6 @@
 //! The tree keeps more than JSON can: each value's original type, whether
 //! its key is labeled, and where each value was set.
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the loader applies files from its next commit")
-)]
-
 mod merge;
 
 use alloc::string::String;

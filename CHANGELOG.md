@@ -86,3 +86,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A later file that turns a block into a value, the reverse, or changes
   whether a key is labeled is a `shape-change` error that names both
   files.
+- `load` reads a file and everything it includes into one config, all
+  or nothing. An include takes effect where it is written. Paths are
+  relative to the including file, and `~/` uses the home folder the app
+  passes. `*` and `?` work in the last part of a path; matches load in
+  filename order, hidden files are skipped and no match is fine.
+- `include` of a missing file is `include-missing`, and `include?` skips
+  it. A file that includes itself, directly or through others, is
+  `include-cycle`; a file loaded twice otherwise is `include-twice`.
+  Files compare by real path, so a link is the same file as its target.
+- Apps can limit includes to a list of folders. An include outside them,
+  even through a link, is `include-denied`.
+- Loads stop with a `limit` error past 16 levels of includes, 256 files
+  or a 1 MiB file by default.
+- A load reports every file it read and every folder a wildcard include
+  looked in, so an app can watch them.
