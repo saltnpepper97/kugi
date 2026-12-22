@@ -78,3 +78,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blocks and lists nest at most 64 levels deep by default, so deep input
   stops with a `limit` error instead of exhausting the stack. Apps can
   change this and the other limits through `Limits`.
+- Files merge into one config tree. Later files win: blocks merge key by
+  key, labeled entries label by label, and any other value, lists
+  included, is replaced. `key + [...]` adds to the earlier list, and a
+  key keeps the position where it first appeared. Switched-off config is
+  left out.
+- A later file that turns a block into a value, the reverse, or changes
+  whether a key is labeled is a `shape-change` error that names both
+  files.

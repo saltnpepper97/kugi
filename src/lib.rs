@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+mod config;
 mod error;
 mod lexer;
 mod limits;
@@ -12,6 +13,7 @@ mod source;
 mod text;
 mod value;
 
+pub use config::{Config, Data, Item, Table};
 pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use limits::Limits;
