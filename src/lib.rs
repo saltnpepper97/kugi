@@ -8,6 +8,7 @@ mod config;
 mod error;
 mod lexer;
 mod limits;
+mod load;
 mod parser;
 mod source;
 mod text;
