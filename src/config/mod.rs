@@ -5,6 +5,9 @@
 
 mod json;
 mod merge;
+mod path;
+
+pub use path::{Path, PathError};
 
 use alloc::string::String;
 use alloc::vec::Vec;

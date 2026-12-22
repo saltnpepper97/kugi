@@ -119,3 +119,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   under related ones, a section per file, and the hint. It is plain text
   by default, or colored with `Style::Ansi` for terminals. Markers line
   up after tabs and wide characters.
+- `Path` reads paths like `lock-screen.timeout` or
+  `profile."gaming".debounce`, and `Config::get` returns the value one
+  names. When a path names nothing, the error says why, such as
+  `profile is labeled, so write profile."gaming"`.

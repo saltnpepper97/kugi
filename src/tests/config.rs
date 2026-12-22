@@ -172,3 +172,37 @@ fn json_strings_escape_what_json_needs() {
     assert_eq!(json_value(r#""say \"hi\"\n\ttab \\ \u{1} \u{7f} é""#), r#""say \"hi\"\n\ttab \\ \u0001 \u007f é""#);
     assert_eq!(json("bind \"a\\\"b\" close"), "{\n  \"bind\": {\n    \"a\\\"b\": \"close\"\n  }\n}\n");
 }
+
+fn get(text: &str, path: &str) -> Result<String, String> {
+    let config = layered(&[text]).unwrap();
+    let path = crate::Path::parse(path).map_err(|error| error.message)?;
+    config.get(&path).map(|item| format!("{:?}", item.data)).map_err(|error| error.message)
+}
+
+// Keys join with dots and labels go in quotes.
+#[test]
+fn paths_name_one_value() {
+    let text = "lock-screen { timeout 5m }\nprofile \"gaming\" { debounce 1s }\nbind \"a.\\\"b\" close";
+    assert_eq!(get(text, "lock-screen.timeout"), Ok(String::from("Value(Duration(300000))")));
+    assert_eq!(get(text, "profile.\"gaming\".debounce"), Ok(String::from("Value(Duration(1000))")));
+    assert_eq!(get(text, "bind.\"a.\\\"b\""), Ok(String::from("Value(Choice(\"close\"))")));
+    assert!(get(text, "lock-screen").unwrap().starts_with("Block"));
+}
+
+#[test]
+fn paths_that_name_nothing_say_why() {
+    let text = "lock { timeout 5m }\nprofile \"gaming\" { debounce 1s }";
+    for (path, message) in [
+        ("lock.command", "lock.command is not set"),
+        ("profile.gaming", "profile is labeled, so write profile.\"gaming\""),
+        ("lock.\"timeout\"", "lock is not labeled, so write lock.timeout"),
+        ("lock.timeout.more", "lock.timeout is a value, so nothing is inside it"),
+        ("\"gaming\"", "a path starts with a key, not the label \"gaming\""),
+        ("lock..timeout", "lock..timeout has an empty part"),
+        ("Lock", "Lock is not a key; keys are lowercase kebab-case"),
+        ("profile.\"gaming", "profile.\"gaming has a label without its closing \""),
+        ("profile.\"gaming\"x", "profile.\"gaming\"x needs a . after each label"),
+    ] {
+        assert_eq!(get(text, path), Err(String::from(message)), "{path}");
+    }
+}
