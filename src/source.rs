@@ -7,6 +7,12 @@ use alloc::vec::Vec;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileId(usize);
 
+impl FileId {
+    /// The first file added, which is a load's main file.
+    #[cfg(feature = "serde")]
+    pub(crate) const FIRST: FileId = FileId(0);
+}
+
 /// A byte range within one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {

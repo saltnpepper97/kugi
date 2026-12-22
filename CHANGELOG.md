@@ -137,3 +137,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Exit codes are 0 for success, 1 for an invalid config and 2 for a
   usage or file error. `~/` in includes uses `$HOME`.
+- The `serde` feature reads a config into the app's own types, with
+  `from_file` or `Loaded::deserialize`. Reading is strict: durations read
+  only into `Duration` and colors only into `Color`, and text never stands
+  for another type. Choices read into enums, a block with one key reads
+  into the variant it names, and labeled entries read into maps. Keys
+  are never renamed, so apps use `#[serde(rename_all = "kebab-case")]`.
+- A value that doesn't fit is reported at its line with the setting's
+  full path, under three codes for reading into app types: `bad-value`,
+  `missing-key` and `unknown-key`. A number too large for its field is
+  `out-of-range`.

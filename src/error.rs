@@ -49,6 +49,14 @@ pub enum Code {
     IncludeDenied,
     /// A limit is exceeded.
     Limit,
+    /// A value doesn't fit what the app reads it into. This and the codes
+    /// below come from reading a config into an app's types, not from
+    /// the language.
+    BadValue,
+    /// A setting the app needs is not set.
+    MissingKey,
+    /// A setting the app doesn't know, when the app refuses those.
+    UnknownKey,
 }
 
 impl Code {
@@ -72,6 +80,9 @@ impl Code {
             Code::IncludeTwice => "include-twice",
             Code::IncludeDenied => "include-denied",
             Code::Limit => "limit",
+            Code::BadValue => "bad-value",
+            Code::MissingKey => "missing-key",
+            Code::UnknownKey => "unknown-key",
         }
     }
 }
