@@ -18,6 +18,9 @@ dependencies = [
 [[package]]
 name = "kugi-cli"
 version = "0.1.0"
+dependencies = [
+ "kugi",
+]
 
 [[package]]
 name = "memchr"

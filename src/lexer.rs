@@ -287,7 +287,7 @@ impl Lexer<'_> {
 
 /// Whether `word` is lowercase kebab-case: letters and digits in groups
 /// joined by single hyphens, starting with a letter.
-fn is_key(word: &str) -> bool {
+pub(crate) fn is_key(word: &str) -> bool {
     word.starts_with(|c: char| c.is_ascii_lowercase())
         && word.split('-').all(|group| {
             !group.is_empty()

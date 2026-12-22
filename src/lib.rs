@@ -17,7 +17,7 @@ mod source;
 mod text;
 mod value;
 
-pub use config::{Config, Data, Item, Table};
+pub use config::{Config, Data, Item, Path, PathError, Table};
 pub use error::{Code, Error, Label, Severity};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use limits::Limits;

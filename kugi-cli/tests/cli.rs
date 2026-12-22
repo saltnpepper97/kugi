@@ -1,0 +1,93 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+/// A folder of config files for one test, removed when dropped.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str, files: &[(&str, &str)]) -> Folder {
+        let root = std::env::temp_dir().join(format!("kugi-cli-{name}-{}", std::process::id()));
+        for (path, text) in files {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        Folder(root)
+    }
+
+    /// Runs kugi here, giving the exit code, stdout and stderr.
+    fn kugi(&self, args: &[&str]) -> (i32, String, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_kugi"))
+            .args(args)
+            .current_dir(&self.0)
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn stasis(name: &str) -> Folder {
+    Folder::new(
+        name,
+        &[
+            ("stasis.kugi", ":: version 1\n:: include \"defaults.kugi\"\ndebounce 5s\nprofile \"gaming\" { debounce 1s }\n-- a 1\n-- a 2\n"),
+            ("defaults.kugi", ":: version 1\nlock { command \"swaylock -f\", timeout 10m }\n"),
+            ("bad.kugi", ":: version 1\ndebounce 5M\n"),
+        ],
+    )
+}
+
+// The spec's exit codes: 0 for success, 1 for an invalid config and 2 for
+// a usage or file error.
+#[test]
+fn exit_codes_say_what_went_wrong() {
+    let folder = stasis("exit");
+    assert_eq!(folder.kugi(&["check", "stasis.kugi"]).0, 0);
+    assert_eq!(folder.kugi(&["check", "bad.kugi"]).0, 1);
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "nope"]).0, 1);
+    for args in [&["check", "gone.kugi"][..], &["check", "."], &["get", "stasis.kugi", "Bad"], &["frob"], &[]] {
+        assert_eq!(folder.kugi(args).0, 2, "{args:?}");
+    }
+}
+
+// check draws errors and warnings on stderr; only check shows warnings.
+#[test]
+fn check_reports_problems_on_stderr() {
+    let folder = stasis("check");
+    let (_, stdout, stderr) = folder.kugi(&["check", "stasis.kugi"]);
+    assert_eq!(stdout, "stasis.kugi is valid, with 1 included file\n");
+    assert!(stderr.starts_with("warning[duplicate-key]: a is defined twice\n"), "{stderr}");
+    let (_, stdout, stderr) = folder.kugi(&["check", "bad.kugi"]);
+    assert_eq!(stdout, "");
+    assert!(stderr.starts_with("error[bad-unit]: unknown duration unit M\n --> bad.kugi:2:11\n"), "{stderr}");
+    assert_eq!(folder.kugi(&["eval", "stasis.kugi"]).2, "");
+}
+
+#[test]
+fn eval_prints_the_merged_json() {
+    let (code, stdout, _) = stasis("eval").kugi(&["eval", "stasis.kugi"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        stdout,
+        "{\n  \"lock\": {\n    \"command\": \"swaylock -f\",\n    \"timeout\": 600000\n  },\n  \"debounce\": 5000,\n  \"profile\": {\n    \"gaming\": {\n      \"debounce\": 1000\n    }\n  }\n}\n",
+    );
+}
+
+// Text prints as it is, for scripts; anything else prints as JSON.
+#[test]
+fn get_prints_one_value() {
+    let folder = stasis("get");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "lock.command"]).1, "swaylock -f\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.\"gaming\".debounce"]).1, "1000\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile"]).1, "{\n  \"gaming\": {\n    \"debounce\": 1000\n  }\n}\n");
+    assert_eq!(folder.kugi(&["get", "stasis.kugi", "profile.gaming"]).2, "kugi: profile is labeled, so write profile.\"gaming\"\n");
+}
