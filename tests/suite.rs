@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kugi::{Options, Sources, StdFiles, load};
+use kugi::{Options, StdFiles, load};
 use serde_json::Value as Json;
 
 #[test]
@@ -46,8 +46,7 @@ fn run(case: &Path) -> Result<(), String> {
         allowed: Some(vec![folder.clone()]),
         ..Options::default()
     };
-    let mut sources = Sources::new();
-    let result = load(&mut sources, &StdFiles, &format!("{folder}/input.kugi"), &options);
+    let result = load(&StdFiles, &format!("{folder}/input.kugi"), &options);
     let expected_json = fs::read_to_string(case.join("expected.json")).ok();
     let expected_error = fs::read_to_string(case.join("expected.error")).ok();
 
@@ -61,7 +60,8 @@ fn run(case: &Path) -> Result<(), String> {
                 Err(format!("got {actual}"))
             }
         }
-        (Err(error), None, Some(expected)) => {
+        (Err(failed), None, Some(expected)) => {
+            let (error, sources) = (&failed.error, &failed.sources);
             let file = sources.name(error.primary.span.file);
             let file = file.strip_prefix(&format!("{folder}/")).unwrap_or(file);
             let line = sources.position(error.primary.span).line;
@@ -69,11 +69,11 @@ fn run(case: &Path) -> Result<(), String> {
             if actual == expected.trim() {
                 Ok(())
             } else {
-                Err(format!("got {actual}, from {}", error.line(&sources)))
+                Err(format!("got {actual}, from {}", error.line(sources)))
             }
         }
         (Ok(_), None, Some(expected)) => Err(format!("loaded, but expected {}", expected.trim())),
-        (Err(error), Some(_), None) => Err(format!("expected a config, got {}", error.line(&sources))),
+        (Err(failed), Some(_), None) => Err(format!("expected a config, got {}", failed.error.line(&failed.sources))),
         _ => Err(String::from("needs exactly one of expected.json and expected.error")),
     }
 }

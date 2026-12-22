@@ -1,10 +1,10 @@
 //! The kugi command.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 use std::{env, fs};
 
-use kugi::{Data, Error, Loaded, Options, Path, Sources, StdFiles, Style, Value, load};
+use kugi::{Data, Loaded, PathErrorKind, Style, Value, load_file};
 
 const USAGE: &str = "\
 Usage: kugi <command> <file> [path]
@@ -43,9 +43,9 @@ fn main() -> ExitCode {
 }
 
 fn check(file: &str) -> ExitCode {
-    run(file, |loaded, sources| {
+    run(file, |loaded| {
         for warning in &loaded.warnings {
-            show(warning, sources);
+            eprintln!("{}", warning.report(&loaded.sources, style()));
         }
         let included = loaded.files.len() - 1;
         match included {
@@ -58,21 +58,14 @@ fn check(file: &str) -> ExitCode {
 }
 
 fn eval(file: &str) -> ExitCode {
-    run(file, |loaded, _| {
+    run(file, |loaded| {
         print!("{}", loaded.config.to_json());
         ExitCode::SUCCESS
     })
 }
 
 fn get(file: &str, path: &str) -> ExitCode {
-    let path = match Path::parse(path) {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("kugi: {error}");
-            return ExitCode::from(USAGE_ERROR);
-        }
-    };
-    run(file, |loaded, _| match loaded.config.get(&path) {
+    run(file, |loaded| match loaded.config.get(path) {
         // Text prints as it is, so scripts can use it directly.
         Ok(item) => {
             match &item.data {
@@ -83,14 +76,17 @@ fn get(file: &str, path: &str) -> ExitCode {
         }
         Err(error) => {
             eprintln!("kugi: {error}");
-            ExitCode::from(INVALID)
+            match error.kind {
+                PathErrorKind::Malformed => ExitCode::from(USAGE_ERROR),
+                PathErrorKind::Missing => ExitCode::from(INVALID),
+            }
         }
     })
 }
 
 /// Loads `file` and hands the result to `done`, or draws the error on
 /// stderr.
-fn run(file: &str, done: impl FnOnce(&Loaded, &Sources) -> ExitCode) -> ExitCode {
+fn run(file: &str, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
     let readable = fs::metadata(file).and_then(|metadata| match metadata.is_dir() {
         true => Err(io::Error::from(io::ErrorKind::IsADirectory)),
         false => fs::File::open(file).map(drop),
@@ -99,22 +95,13 @@ fn run(file: &str, done: impl FnOnce(&Loaded, &Sources) -> ExitCode) -> ExitCode
         eprintln!("kugi: can't read {file}: {}", reason(&error));
         return ExitCode::from(USAGE_ERROR);
     }
-    let options = Options {
-        home: env::var("HOME").ok().filter(|home| !home.is_empty()),
-        ..Options::default()
-    };
-    let mut sources = Sources::new();
-    match load(&mut sources, &StdFiles, file, &options) {
-        Ok(loaded) => done(&loaded, &sources),
-        Err(error) => {
-            show(&error, &sources);
+    match load_file(file) {
+        Ok(loaded) => done(&loaded),
+        Err(failed) => {
+            eprintln!("{}", failed.report(style()));
             ExitCode::from(INVALID)
         }
     }
-}
-
-fn show(error: &Error, sources: &Sources) {
-    let _ = writeln!(io::stderr(), "{}", error.report(sources, style()));
 }
 
 /// Color only on a terminal, and never when NO_COLOR is set.

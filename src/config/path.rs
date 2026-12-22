@@ -16,7 +16,7 @@ use crate::lexer::is_key;
 
 /// A parsed path.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Path {
+pub(crate) struct Path {
     parts: Vec<Part>,
 }
 
@@ -40,9 +40,18 @@ impl Part {
 /// Why a path couldn't be read, or why it names nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PathError {
+    pub kind: PathErrorKind,
     pub message: String,
     /// What would help, such as the labels that do exist.
     pub hint: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathErrorKind {
+    /// The path is written wrong, whatever the config holds.
+    Malformed,
+    /// The path is well written but names nothing in this config.
+    Missing,
 }
 
 impl fmt::Display for PathError {
@@ -55,30 +64,35 @@ impl fmt::Display for PathError {
     }
 }
 
-fn path_error(message: String) -> PathError {
-    PathError { message, hint: None }
+fn malformed(message: String) -> PathError {
+    PathError { kind: PathErrorKind::Malformed, message, hint: None }
+}
+
+fn missing(message: String) -> PathError {
+    PathError { kind: PathErrorKind::Missing, message, hint: None }
 }
 
 impl Path {
     /// Reads a path. A plain part runs to the next dot and can't hold
     /// quotes or spaces. A quoted part may use `\"` and `\\`.
-    pub fn parse(text: &str) -> Result<Path, PathError> {
+    pub(crate) fn parse(text: &str) -> Result<Path, PathError> {
         let mut parts = Vec::new();
         let mut rest = text;
         loop {
             let part = if let Some(quoted) = rest.strip_prefix('"') {
                 let (label, after) = quoted_part(quoted)
-                    .ok_or_else(|| path_error(format!("{text} has a part without its closing \"")))?;
+                    .ok_or_else(|| malformed(format!("{text} has a part without its closing \"")))?;
                 rest = after;
                 Part { text: label, quoted: true }
             } else {
                 let end = rest.find('.').unwrap_or(rest.len());
                 let plain = &rest[..end];
                 if plain.is_empty() {
-                    return Err(path_error(format!("{text} has an empty part")));
+                    return Err(malformed(format!("{text} has an empty part")));
                 }
                 if plain.contains(|c: char| c == '"' || c.is_whitespace()) {
                     return Err(PathError {
+                        kind: PathErrorKind::Malformed,
                         message: format!("{plain} needs quotes around it"),
                         hint: Some(String::from("quote a part with spaces, like bind.\"Super + q\"")),
                     });
@@ -90,7 +104,7 @@ impl Path {
             match rest.strip_prefix('.') {
                 Some(after) => rest = after,
                 None if rest.is_empty() => return Ok(Path { parts }),
-                None => return Err(path_error(format!("{text} needs a . after each quoted part"))),
+                None => return Err(malformed(format!("{text} needs a . after each quoted part"))),
             }
         }
     }
@@ -111,8 +125,10 @@ fn quoted_part(quoted: &str) -> Option<(String, &str)> {
 }
 
 impl Config {
-    /// The item a path names.
-    pub fn get(&self, path: &Path) -> Result<&Item, PathError> {
+    /// The item a path like `lock-screen.timeout` or
+    /// `profile.gaming.debounce` names.
+    pub fn get(&self, path: &str) -> Result<&Item, PathError> {
+        let path = Path::parse(path)?;
         let mut table = &self.settings;
         let mut labeled = false;
         let mut walked = String::new();
@@ -122,7 +138,7 @@ impl Config {
                 (table, labeled) = match &item.data {
                     Data::Block(inner) => (inner, false),
                     Data::Labeled(inner) => (inner, true),
-                    _ => return Err(path_error(format!("{walked} is a value, so nothing is inside it"))),
+                    _ => return Err(missing(format!("{walked} is a value, so nothing is inside it"))),
                 };
             }
             if !labeled {
@@ -134,6 +150,7 @@ impl Config {
             }
             walked.push_str(&part.shown());
             found = Some(table.get(&part.text).ok_or_else(|| PathError {
+                kind: PathErrorKind::Missing,
                 message: format!("{walked} is not set"),
                 hint: labeled.then(|| labels(&parent, table)),
             })?);
@@ -149,10 +166,10 @@ fn check_key(part: &Part, walked: &str) -> Result<(), PathError> {
             "" => format!("a path starts with a key, not the label {}", part.shown()),
             _ => format!("{walked} is not labeled, so write {walked}.{}", part.text),
         };
-        return Err(path_error(message));
+        return Err(missing(message));
     }
     if !is_key(&part.text) {
-        return Err(path_error(format!("{} is not a key; keys are lowercase kebab-case", part.text)));
+        return Err(missing(format!("{} is not a key; keys are lowercase kebab-case", part.text)));
     }
     Ok(())
 }

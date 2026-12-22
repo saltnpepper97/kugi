@@ -7,7 +7,7 @@ mod json;
 mod merge;
 mod path;
 
-pub use path::{Path, PathError};
+pub use path::{PathError, PathErrorKind};
 
 use alloc::string::String;
 use alloc::vec::Vec;

@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::MemoryFiles;
-use crate::{Code, Config, Data, Error, Item, Options, Sources, Table, load};
+use crate::{Code, Config, Data, Error, Item, Options, Table, load};
 
 /// Loads the files in order, each including the next at its end, the way
 /// layered files load. Each file gets its version line written for it.
@@ -13,8 +13,7 @@ fn layered(texts: &[&str]) -> Result<Config, Error> {
         let next = if index + 1 < texts.len() { format!("\n:: include \"{}.kugi\"", index + 1) } else { String::new() };
         files = files.with(&format!("/{index}.kugi"), &format!(":: version 1\n{text}{next}"));
     }
-    let mut sources = Sources::new();
-    Ok(load(&mut sources, &files, "/0.kugi", &Options::default())?.config)
+    load(&files, "/0.kugi", &Options::default()).map(|loaded| loaded.config).map_err(|failed| failed.error)
 }
 
 /// The config as compact text: `key: value` joined by `, `, blocks in
@@ -175,8 +174,7 @@ fn json_strings_escape_what_json_needs() {
 
 fn get(text: &str, path: &str) -> Result<String, String> {
     let config = layered(&[text]).unwrap();
-    let path = crate::Path::parse(path).map_err(|error| format!("{error}"))?;
-    config.get(&path).map(|item| format!("{:?}", item.data)).map_err(|error| format!("{error}"))
+    config.get(path).map(|item| format!("{:?}", item.data)).map_err(|error| format!("{error}"))
 }
 
 // The tree says which parts are labels, so labels need quotes only when

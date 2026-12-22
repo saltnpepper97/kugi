@@ -16,11 +16,13 @@ use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::fmt;
 
 use crate::config::Config;
 use crate::error::{Code, Error, Label};
 use crate::limits::Limits;
 use crate::parser::parse;
+use crate::report::Style;
 use crate::parser::syntax::{DirectiveKind, Entry};
 use crate::source::{FileId, Sources, Span};
 
@@ -60,23 +62,74 @@ pub struct Options {
 pub struct Loaded {
     pub config: Config,
     /// Problems inside switched-off config, which didn't stop the load.
+    /// Draw one with `warning.report(&loaded.sources, style)`.
     pub warnings: Vec<Error>,
     /// Every file read, by real path, in the order it was read.
     pub files: Vec<String>,
     /// Every folder a wildcard include looked in, so an app can watch for
     /// new files.
     pub folders: Vec<String>,
+    /// The text of every file read, which reports point into.
+    pub sources: Sources,
 }
 
+/// A load that failed: the error and the files it points into.
+#[derive(Clone, Debug)]
+pub struct LoadError {
+    pub error: Error,
+    pub sources: Sources,
+}
+
+impl LoadError {
+    /// The full report, as [`Error::report`] draws it.
+    pub fn report(&self, style: Style) -> String {
+        self.error.report(&self.sources, style)
+    }
+}
+
+/// The full report, in plain text.
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.report(Style::Plain).trim_end())
+    }
+}
+
+impl core::error::Error for LoadError {}
+
 /// Loads the file at `path` and everything it includes. The result is all
-/// or nothing: any error stops the load. Each file read is added to
-/// `sources`, so errors can be shown.
-pub fn load(
-    sources: &mut Sources,
-    files: &dyn Files,
-    path: &str,
-    options: &Options,
-) -> Result<Loaded, Error> {
+/// or nothing: any error stops the load.
+pub fn load(files: &dyn Files, path: &str, options: &Options) -> Result<Loaded, LoadError> {
+    let mut sources = Sources::new();
+    match load_into(&mut sources, files, path, options) {
+        Ok((config, warnings, files, folders)) => Ok(Loaded { config, warnings, files, folders, sources }),
+        Err(error) => Err(LoadError { error, sources }),
+    }
+}
+
+/// Loads a file and its includes from the file system, with the default
+/// options and `$HOME` as the home folder.
+///
+/// ```no_run
+/// let loaded = match kugi::load_file("/etc/stasis/stasis.kugi") {
+///     Ok(loaded) => loaded,
+///     // Prints the full report, with the lines it points at.
+///     Err(failed) => return eprintln!("{failed}"),
+/// };
+/// let timeout = loaded.config.get("lock-screen.timeout");
+/// let gaming = loaded.config.get("profile.gaming.debounce");
+/// ```
+#[cfg(feature = "std")]
+pub fn load_file(path: &str) -> Result<Loaded, LoadError> {
+    let options = Options {
+        home: std::env::var("HOME").ok().filter(|home| !home.is_empty()),
+        ..Options::default()
+    };
+    load(&StdFiles, path, &options)
+}
+
+type Parts = (Config, Vec<Error>, Vec<String>, Vec<String>);
+
+fn load_into(sources: &mut Sources, files: &dyn Files, path: &str, options: &Options) -> Result<Parts, Error> {
     let mut loader = Loader {
         sources,
         files,
@@ -98,12 +151,8 @@ pub fn load(
         Err(error) => return Err(loader.root_error(path, &error)),
     };
     loader.file(path, root, None)?;
-    Ok(Loaded {
-        config: loader.config,
-        warnings: loader.warnings,
-        files: loader.loaded.into_iter().map(|(real, _)| real).collect(),
-        folders: loader.folders,
-    })
+    let read = loader.loaded.into_iter().map(|(real, _)| real).collect();
+    Ok((loader.config, loader.warnings, read, loader.folders))
 }
 
 struct Loader<'a> {
