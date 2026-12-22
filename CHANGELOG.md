@@ -31,3 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or `0b`, with single underscores between digits. Floats have digits on
   both sides of the point. Malformed numbers are `syntax` errors, and
   numbers that are too big are `out-of-range`.
+- Durations such as `1h30m` read as whole milliseconds, using the units
+  `d`, `h`, `m`, `s` and `ms` once each from largest to smallest. Sizes
+  such as `512KiB` read as whole bytes, with `B` to `TB` counting in
+  1000s and `KiB` to `TiB` in 1024s. Both fit a signed 64-bit count.
+- Unknown, missing, repeated and out-of-order units are `bad-unit` errors
+  that point at the unit. A unit that is only wrong in case, like `5M`,
+  gets a hint naming the right one.

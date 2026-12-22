@@ -156,3 +156,86 @@ fn malformed_numbers_are_syntax_errors() {
         ],
     );
 }
+
+#[test]
+fn durations_are_whole_milliseconds() {
+    let cases = [
+        ("300ms", 300),
+        ("5s", 5_000),
+        ("5m", 300_000),
+        ("1h30m", 5_400_000),
+        ("2d", 172_800_000),
+        ("1d2h3m4s5ms", 93_784_005),
+        ("90m", 5_400_000),
+        ("0s", 0),
+        ("1_000ms", 1_000),
+    ];
+    for (text, ms) in cases {
+        assert_eq!(value(text), Ok(Value::Duration(ms)), "{text}");
+    }
+}
+
+#[test]
+fn sizes_are_whole_bytes() {
+    let cases = [
+        ("0B", 0),
+        ("512B", 512),
+        ("2KB", 2_000),
+        ("2GB", 2_000_000_000),
+        ("1TB", 1_000_000_000_000),
+        ("512KiB", 524_288),
+        ("1MiB", 1_048_576),
+        ("1GiB", 1_073_741_824),
+        ("1TiB", 1_099_511_627_776),
+    ];
+    for (text, bytes) in cases {
+        assert_eq!(value(text), Ok(Value::Size(bytes)), "{text}");
+    }
+}
+
+// bad-unit points at the unit, or at the digits that lack one.
+#[test]
+fn unit_mistakes_are_bad_unit_errors() {
+    assert_errors(
+        Code::BadUnit,
+        &[
+            ("5M", 2),
+            ("5x", 2),
+            ("1h30", 3),
+            ("5m1h", 4),
+            ("1m1m", 4),
+            ("1s1ms1s", 7),
+            ("5kb", 2),
+            ("1GiB512MiB", 5),
+        ],
+    );
+}
+
+#[test]
+fn malformed_durations_and_sizes_are_syntax_errors() {
+    assert_errors(
+        Code::Syntax,
+        &[("1.5h", 1), ("1.5GB", 1), ("-5m", 1), ("-2GB", 1), ("1h05m", 1), ("0X1F", 1)],
+    );
+}
+
+// Durations and sizes fit a signed 64-bit count, so C and Go can hold them.
+#[test]
+fn durations_and_sizes_fit_in_64_bits() {
+    assert_eq!(value("106751991167d"), Ok(Value::Duration(9_223_372_036_828_800_000)));
+    assert_errors(
+        Code::OutOfRange,
+        &[("106751991168d", 1), ("9223372036854775s808ms", 1), ("8388608TiB", 1), ("99999999999999999999B", 1)],
+    );
+}
+
+// The spec calls out 5M: units are case-sensitive, and the hint says how.
+#[test]
+fn wrong_case_units_name_the_right_unit() {
+    for (text, unit) in [("5M", "m"), ("5MS", "ms"), ("5kb", "KB"), ("5gib", "GiB")] {
+        let (error, _) = value(text).expect_err(text);
+        assert_eq!(error.code, Code::BadUnit, "{text}");
+        let hint = alloc::format!("units are case-sensitive, so write {unit}");
+        assert_eq!(error.hint.as_deref(), Some(hint.as_str()), "{text}");
+    }
+}

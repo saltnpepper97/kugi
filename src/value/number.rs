@@ -7,7 +7,7 @@
 use alloc::format;
 use alloc::string::String;
 
-use super::Value;
+use super::{Value, unit};
 use crate::error::{Code, Error, Label};
 use crate::source::Span;
 
@@ -19,6 +19,11 @@ pub(super) fn number(token: &str, span: Span) -> Result<Value, Error> {
     };
     if let Some(radix) = radix_prefix(body) {
         based(negative, &body[2..], radix, token, span)
+    } else if body.starts_with("0X") || body.starts_with("0O") {
+        Err(syntax(span, format!("{token} is not a number"))
+            .with_hint("write the prefix in lowercase, like 0xff"))
+    } else if body.contains(|c: char| c.is_ascii_alphabetic()) {
+        unit::with_unit(negative, body, token, span)
     } else if body.contains('.') {
         float(token, body, span)
     } else {
@@ -134,7 +139,7 @@ fn signed(negative: bool, magnitude: u64) -> Option<i64> {
     }
 }
 
-fn syntax(span: Span, message: String) -> Error {
+pub(super) fn syntax(span: Span, message: String) -> Error {
     Error::new(Code::Syntax, message, Label::new(span))
 }
 

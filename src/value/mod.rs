@@ -11,6 +11,7 @@
 
 mod number;
 mod string;
+mod unit;
 
 use alloc::string::String;
 
@@ -26,6 +27,10 @@ pub enum Value {
     /// Always finite.
     Float(f64),
     Boolean(bool),
+    /// Whole milliseconds, at most `i64::MAX`.
+    Duration(u64),
+    /// Whole bytes, at most `i64::MAX`.
+    Size(u64),
     /// An unquoted word other than `true` or `false`, such as `warn`.
     Choice(String),
 }
