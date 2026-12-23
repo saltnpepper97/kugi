@@ -336,7 +336,12 @@ impl Parser<'_> {
         let mut guessed = None;
         if repeatable {
             if let Some(label) = &label {
-                let error = not_plain(&key, label.span, "can't be labeled");
+                let error = Error::new(
+                    Code::ShapeChange,
+                    format!("{} is repeatable, so it can't be labeled", key.name),
+                    Label::new(label.span),
+                )
+                .with_hint("each line of a repeatable key adds to one list");
                 place.report(error, &mut self.warnings)?;
             }
         } else {
@@ -359,14 +364,10 @@ impl Parser<'_> {
                 parser.value_after(&key, before_value)
             })
         })?;
-        let block = matches!(value.kind, NodeKind::Block(_));
-        if repeatable && block {
-            let error = not_plain(&key, key.span, "can't hold a block");
-            place.report(error, &mut self.warnings)?;
-        }
-        // A repeated key is guessed repeatable only if it could be one.
+        // A repeated block is usually a mistake, so it is never guessed
+        // repeatable: the app or --repeat must name it.
         if let Some(duplicate) = guessed {
-            if block {
+            if matches!(value.kind, NodeKind::Block(_)) {
                 return Err(duplicate);
             }
             self.warnings.push(
@@ -874,16 +875,6 @@ fn starts_value(kind: TokenKind) -> bool {
             | TokenKind::LeftBrace
             | TokenKind::LeftBracket
     )
-}
-
-/// A repeatable key holds plain values only.
-fn not_plain(key: &Key, at: Span, problem: &str) -> Error {
-    Error::new(
-        Code::ShapeChange,
-        format!("{} is repeatable, so it {problem}", key.name),
-        Label::new(at),
-    )
-    .with_hint("each line of a repeatable key adds plain values to one list")
 }
 
 fn syntax(span: Span, message: String) -> Error {

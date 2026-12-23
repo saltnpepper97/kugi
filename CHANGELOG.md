@@ -72,7 +72,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A key or label written twice in one block is a `duplicate-key` error
   that names both lines. A key both labeled and unlabeled in one block
   is `mixed-labels`, and a list holding more than one type is
-  `mixed-list`; integers and floats may mix.
+  `mixed-list`. Integers and floats may mix, and so may choices and
+  blocks, so a list can hold actions like `[lock, { spawn "foot" }]`.
 - Switched-off settings don't clash with live ones. Duplicates, mixed
   labels and mixed lists inside switched-off config are warnings, so
   they never stop a file from loading. Value mistakes there are still
@@ -89,13 +90,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Apps can name repeatable keys by path, like `autostart.once`, through
   `Options::repeatable` and `Repeatable::new`. Labels are left out of
   the path, so `profile.inhibit-apps` names the key under every profile.
-  Each line of a repeatable key adds a value or a list's items to one
-  list, which the app always gets as a list. Later files add to it, and
-  an empty list clears everything before it. Lines keep their order and
-  exact duplicates are kept. Items share one type, or it's `mixed-list`,
-  and a repeatable key that is labeled or holds a block or a list in a
-  list is `shape-change`. Every other key stays a `duplicate-key` error
-  when written twice.
+  Each line of a repeatable key adds a value, a block or a list's items
+  to one list, which the app always gets as a list. Blocks are added as
+  they are, never merged with each other, so ordered rules work. Later
+  files add to the list, and an empty list clears everything before it.
+  Lines keep their order and exact duplicates are kept. Items share one
+  type, or it's `mixed-list`, and a repeatable key that is labeled or
+  holds a list inside its list is `shape-change`. Every other key stays
+  a `duplicate-key` error when written twice.
+- Apps can name keys that later files replace whole through
+  `Options::replaced`, like `keybinds.bind`. A later entry then takes
+  the place of the earlier one instead of merging into it, so
+  `bind "Mod+q" close` can replace `bind "Mod+q" { spawn "foot" }`.
 - A later file that turns a block into a value, the reverse, or changes
   whether a key is labeled is a `shape-change` error that names both
   files.
@@ -151,9 +157,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `kugi get <file> <path>` prints one value. Text prints as it is, and
     anything else as JSON.
   - `--repeat <path>` names a repeatable key for `check`, `eval` and
-    `get`. Without it, the command guesses: a plain key written twice in
-    a block is a `duplicate-key` warning and reads as a list. A repeated
-    block or label is still an error. `kugi fmt` keeps repeated lines
+    `get`, and `--replace <path>` a key replaced whole. Without
+    `--repeat`, the command guesses: a plain key written twice in a block
+    is a `duplicate-key` warning and reads as a list. A repeated block or
+    label is still an error, since it is usually a mistake. `kugi fmt` keeps repeated lines
     as they are.
 
   Exit codes are 0 for success, 1 for an invalid config and 2 for a

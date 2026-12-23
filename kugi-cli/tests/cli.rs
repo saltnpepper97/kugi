@@ -203,3 +203,23 @@ fn repeated_keys_guess_unless_named() {
     let (code, _, _) = folder.kugi(&["check", "rook.kugi", "--repeat"]);
     assert_eq!(code, 2);
 }
+
+// --replace makes a later file's entry replace the earlier one whole.
+#[test]
+fn replace_names_keys_replaced_whole() {
+    let folder = Folder::new(
+        "replace",
+        &[
+            (
+                "halley.kugi",
+                ":: version 1\nbind \"Mod+q\" { spawn \"foot\" }\n:: include \"user.kugi\"\n",
+            ),
+            ("user.kugi", ":: version 1\nbind \"Mod+q\" close\n"),
+        ],
+    );
+    let (code, _, err) = folder.kugi(&["eval", "halley.kugi"]);
+    assert_eq!(code, 1);
+    assert!(err.contains("error[shape-change]"), "{err}");
+    let (code, out, err) = folder.kugi(&["get", "halley.kugi", "bind.Mod+q", "--replace", "bind"]);
+    assert_eq!((code, out.as_str()), (0, "close\n"), "{err}");
+}

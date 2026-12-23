@@ -1,0 +1,10 @@
+{
+  "keybinds": {
+    "mod": "super",
+    "bind": {
+      "Mod+Return": { "exec": "kitty" },
+      "Mod+q": { "spawn": "kill-it" },
+      "Mod+f": "maximize"
+    }
+  }
+}

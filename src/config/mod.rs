@@ -5,6 +5,8 @@
 
 mod json;
 mod merge;
+
+pub(crate) use merge::Keys;
 mod path;
 
 pub use path::{PathError, PathErrorKind};

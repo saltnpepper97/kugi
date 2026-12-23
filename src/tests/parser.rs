@@ -209,7 +209,10 @@ fn lists_hold_values_on_one_line_or_many() {
 fn double_dash_is_not_kugi() {
     let (error, _) = parse_err("-- pause idle timers");
     assert_eq!(error.code(), Code::Syntax);
-    assert_eq!(error.hint(), Some("comments start with //, and ! switches config off"));
+    assert_eq!(
+        error.hint(),
+        Some("comments start with //, and ! switches config off")
+    );
 }
 
 // Kugi has no +. The hint says what to do instead, which depends on
@@ -241,9 +244,9 @@ fn plus_is_a_syntax_error() {
 }
 
 // A repeatable key may repeat in its block, named by its path of keys
-// with labels left out. It can't be labeled or hold a block.
+// with labels left out. It can't be labeled.
 #[test]
-fn repeatable_keys_repeat_and_hold_plain_values() {
+fn repeatable_keys_repeat_unlabeled() {
     let repeatable = Repeatable::new(["profile.apps"]);
     let text = "profile \"gaming\" {\n  apps \"steam\"\n  apps [\"lutris\"]\n}";
     assert!(parse_repeating(text, &repeatable).is_ok());
@@ -254,13 +257,14 @@ fn repeatable_keys_repeat_and_hold_plain_values() {
     let labeled = parse_repeating("profile \"g\" { apps \"x\" \"y\" }", &repeatable);
     assert_eq!(labeled.unwrap_err().code(), Code::ShapeChange);
     // Switched off, the same problem is a warning.
-    let off = parse_repeating("profile \"g\" {\n  ! apps { a 1 }\n}", &repeatable).unwrap();
+    let off = parse_repeating("profile \"g\" {\n  ! apps \"x\" \"y\"\n}", &repeatable).unwrap();
     assert_eq!(off.warnings[0].code(), Code::ShapeChange);
 }
 
 // Tools that don't know the app guess: a plain key written twice is a
-// warning, and the parser reports it as repeatable. A repeated block or
-// label can't be repeatable, so it stays an error.
+// warning, and the parser reports it as repeatable. A repeated label
+// can't repeat, and a repeated block is usually a mistake, so both stay
+// errors.
 #[test]
 fn guessing_allows_keys_that_could_repeat() {
     let guess = Repeatable {
@@ -395,7 +399,7 @@ fn version_line_rules_are_bad_version_errors() {
         ("debounce 5s\n:: version 1", 1, 1),  // not first
         (":: version 1\n:: version 1", 2, 1), // repeated
         (":: version 2", 1, 1),               // unsupported
-        ("! :: version 1", 1, 1),            // switched off
+        ("! :: version 1", 1, 1),             // switched off
     ];
     for (text, line, column) in cases {
         let (error, at) = parse_exact_err(text);

@@ -1,0 +1,7 @@
+:: version 1
+// Each is the float nearest its decimal value, which dividing by 100
+// would miss.
+dim 0.7%
+warn 1.1%
+low 12.3%
+third 33.3%

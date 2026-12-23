@@ -1,0 +1,6 @@
+:: version 1
+rules {
+  window-rule { app-id ["firefox"], blur true }
+  window-rule { title "Picture-in-Picture", opacity 90% }
+}
+:: include "drop-in.kugi"

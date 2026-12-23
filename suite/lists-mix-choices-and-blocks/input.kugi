@@ -1,0 +1,2 @@
+:: version 1
+on-idle [lock, { spawn "notify-send idle" }, dpms-off]

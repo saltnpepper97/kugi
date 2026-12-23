@@ -1,0 +1,8 @@
+:: version 1
+keybinds {
+  mod super
+  bind "Mod+Return" { spawn "foot" }
+  bind "Mod+q" close-focused
+  bind "Mod+f" toggle-fullscreen
+}
+:: include "user.kugi"

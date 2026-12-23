@@ -3,9 +3,10 @@
 //! Each case is a folder holding `input.kugi` and one answer:
 //! `expected.json`, the merged result, or `expected.error`, one line
 //! naming the code, file and line, like `duplicate-key input.kugi:31`.
-//! An optional `repeat` file lists the case's repeatable keys, one path
-//! per line. Includes may read only from the case's own folder, and file names in
-//! errors are relative to it. JSON is compared by meaning, so spacing,
+//! Optional `repeat` and `replace` files list the case's repeatable keys
+//! and the keys it replaces whole, one path per line. Includes may read
+//! only from the case's own folder, and file names in errors are
+//! relative to it. JSON is compared by meaning, so spacing,
 //! key order and `1` against `1.0` don't matter.
 //!
 //! Every case also checks the formatter: formatting must not change what
@@ -98,15 +99,18 @@ fn formats_once(case: &Path) -> Result<(), String> {
 /// may move lines, so `lines` says whether error lines must match too.
 fn check(case: &Path, files: &dyn Files, lines: bool) -> Result<(), String> {
     let folder = fs::canonicalize(case).unwrap().to_str().unwrap().to_owned();
-    let repeat = fs::read_to_string(case.join("repeat")).unwrap_or_default();
+    let paths = |name: &str| -> Vec<String> {
+        let text = fs::read_to_string(case.join(name)).unwrap_or_default();
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(String::from)
+            .collect()
+    };
     let options = Options {
         allowed: Some(vec![folder.clone()]),
-        repeatable: Repeatable::new(
-            repeat
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty()),
-        ),
+        repeatable: Repeatable::new(paths("repeat")),
+        replaced: paths("replace"),
         ..Options::default()
     };
     let result = load(files, &format!("{folder}/input.kugi"), &options);

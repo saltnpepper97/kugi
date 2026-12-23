@@ -7,7 +7,7 @@ use std::{env, fs};
 use kugi::{Data, Loaded, Options, PathErrorKind, Repeatable, Style, Value, load_file_with};
 
 const USAGE: &str = "\
-Usage: kugi <command> <file> [path] [--repeat <path>]...
+Usage: kugi <command> <file> [path] [--repeat <path>]... [--replace <path>]...
 
 Commands:
   check <file>         Checks a file and its includes
@@ -16,9 +16,12 @@ Commands:
   eval <file>          Prints the merged result as JSON
   get <file> <path>    Prints one value, like profile.gaming.debounce
 
---repeat <path> names a key the app lets repeat, like autostart.once,
-for check, eval and get. Without it, a plain key written twice is a
-warning, and reads as a list.
+For check, eval and get, name the keys the app treats specially:
+  --repeat <path>      a key that may repeat, like autostart.once. Without
+                       any, a plain key written twice is a warning and
+                       reads as a list
+  --replace <path>     a key whose entries later files replace whole, like
+                       keybinds.bind
 
 Exit codes are 0 for success, 1 for an invalid config and 2 for a usage
 or file error.";
@@ -29,24 +32,29 @@ const USAGE_ERROR: u8 = 2;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let (args, repeats) = match split_repeats(&args) {
+    let (args, keys) = match split_keys(&args) {
         Ok(split) => split,
-        Err(problem) => return usage(problem),
+        Err(problem) => return usage(&problem),
     };
-    let repeatable = if repeats.is_empty() {
-        // The tool doesn't know the app, so it guesses.
-        Repeatable {
-            guess: true,
-            ..Repeatable::default()
-        }
-    } else {
-        Repeatable::new(repeats)
+    let named = !keys.repeat.is_empty() || !keys.replace.is_empty();
+    let options = Options {
+        repeatable: if keys.repeat.is_empty() {
+            // The tool doesn't know the app, so it guesses.
+            Repeatable {
+                guess: true,
+                ..Repeatable::default()
+            }
+        } else {
+            Repeatable::new(keys.repeat)
+        },
+        replaced: keys.replace.into_iter().map(String::from).collect(),
+        ..Options::from_env()
     };
     match args.as_slice() {
-        ["fmt", ..] if !repeatable.guess => usage("fmt doesn't take --repeat"),
-        ["check", file] => check(file, repeatable),
-        ["eval", file] => eval(file, repeatable),
-        ["get", file, path] => get(file, path, repeatable),
+        ["fmt", ..] if named => usage("fmt doesn't take --repeat or --replace"),
+        ["check", file] => check(file, &options),
+        ["eval", file] => eval(file, &options),
+        ["get", file, path] => get(file, path, &options),
         ["fmt", file] => fmt(file, false),
         ["fmt", "--check", file] => fmt(file, true),
         ["-h" | "--help" | "help"] => {
@@ -65,23 +73,35 @@ fn main() -> ExitCode {
     }
 }
 
-/// The arguments without `--repeat` and its paths, and the paths.
-fn split_repeats(args: &[String]) -> Result<(Vec<&str>, Vec<&str>), &'static str> {
-    let mut rest = Vec::new();
-    let mut repeats = Vec::new();
-    let mut args = args.iter().map(String::as_str);
-    while let Some(arg) = args.next() {
-        if arg == "--repeat" {
-            repeats.push(args.next().ok_or("--repeat needs a path")?);
-        } else {
-            rest.push(arg);
-        }
-    }
-    Ok((rest, repeats))
+/// The paths given with `--repeat` and `--replace`.
+#[derive(Default)]
+struct Keys<'a> {
+    repeat: Vec<&'a str>,
+    replace: Vec<&'a str>,
 }
 
-fn check(file: &str, repeatable: Repeatable) -> ExitCode {
-    run(file, repeatable, |loaded| {
+/// The arguments without `--repeat`, `--replace` and their paths, and
+/// the paths.
+fn split_keys(args: &[String]) -> Result<(Vec<&str>, Keys<'_>), String> {
+    let mut rest = Vec::new();
+    let mut keys = Keys::default();
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        let list = match arg {
+            "--repeat" => &mut keys.repeat,
+            "--replace" => &mut keys.replace,
+            _ => {
+                rest.push(arg);
+                continue;
+            }
+        };
+        list.push(args.next().ok_or(format!("{arg} needs a path"))?);
+    }
+    Ok((rest, keys))
+}
+
+fn check(file: &str, options: &Options) -> ExitCode {
+    run(file, options, |loaded| {
         for warning in &loaded.warnings {
             eprintln!("{}", warning.report(&loaded.sources, style()));
         }
@@ -95,15 +115,15 @@ fn check(file: &str, repeatable: Repeatable) -> ExitCode {
     })
 }
 
-fn eval(file: &str, repeatable: Repeatable) -> ExitCode {
-    run(file, repeatable, |loaded| {
+fn eval(file: &str, options: &Options) -> ExitCode {
+    run(file, options, |loaded| {
         print!("{}", loaded.config.to_json());
         ExitCode::SUCCESS
     })
 }
 
-fn get(file: &str, path: &str, repeatable: Repeatable) -> ExitCode {
-    run(file, repeatable, |loaded| match loaded.config.get(path) {
+fn get(file: &str, path: &str, options: &Options) -> ExitCode {
+    run(file, options, |loaded| match loaded.config.get(path) {
         // Text prints as it is, so scripts can use it directly.
         Ok(item) => {
             match &item.data {
@@ -167,16 +187,12 @@ fn readable(file: &str) -> io::Result<()> {
 
 /// Loads `file` and hands the result to `done`, or draws the error on
 /// stderr.
-fn run(file: &str, repeatable: Repeatable, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
+fn run(file: &str, options: &Options, done: impl FnOnce(&Loaded) -> ExitCode) -> ExitCode {
     if let Err(error) = readable(file) {
         eprintln!("kugi: can't read {file}: {}", reason(&error));
         return ExitCode::from(USAGE_ERROR);
     }
-    let options = Options {
-        repeatable,
-        ..Options::from_env()
-    };
-    match load_file_with(file, &options) {
+    match load_file_with(file, options) {
         Ok(loaded) => done(&loaded),
         Err(failed) => {
             eprintln!("{}", failed.report(style()));
