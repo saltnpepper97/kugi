@@ -169,7 +169,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `from_file` or `Loaded::deserialize`. Reading is strict: durations read
   only into `Duration` and colors only into `Color`, and text never stands
   for another type. Choices read into enums, a block with one key reads
-  into the variant it names, and blocks and labeled entries read into
+  into the variant it names, and any other value reads into the variant
+  named after its type, so `enum Fill { Auto, Color(Color) }` takes
+  `auto` or `#88c0d0` without `#[serde(untagged)]`, which loses Kugi's
+  types. Blocks and labeled entries read into
   maps, or into `Vec<(String, T)>` to keep the order they were written
   in. Keys are never renamed, so apps use
   `#[serde(rename_all = "kebab-case")]`. `#[serde(flatten)]` loses Kugi's

@@ -4,7 +4,10 @@
 //! reads only into `Duration`, a color only into [`Color`], and text only
 //! from a quoted string or a choice. Integers fit float fields, as they
 //! may mix in lists. Choices read into enums, and a block with one key
-//! reads into the enum variant that key names.
+//! reads into the enum variant that key names. Any other value reads into
+//! the variant named after its type, so `enum Fill { Auto, Color(Color) }`
+//! takes either `auto` or `#88c0d0`. An integer may read into a `Float`
+//! variant.
 //!
 //! Blocks and labeled entries read into maps, or into `Vec<(String, T)>`
 //! to keep the order they were written in without another crate.
@@ -299,6 +302,22 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// An enum with no variant for this value's type. Text keeps the hint
+    /// about quotes, since it was most likely meant as a choice.
+    fn no_variant(&self, expected: &str, data: &Data) -> Problem {
+        let problem = self.wrong(expected);
+        match (data, type_names(data).first()) {
+            (Data::Value(Value::String(_)), _) | (_, None) => problem,
+            (_, Some(kind)) => {
+                let mut name = String::from(*kind);
+                name[..1].make_ascii_uppercase();
+                problem.hint(format!(
+                    "an enum takes a {kind} through a variant named {name}"
+                ))
+            }
+        }
+    }
+
     /// Fills in the setting a problem from serde is about, and where it
     /// is, unless a reader further in already did.
     fn place(&self, problem: Problem) -> Problem {
@@ -565,7 +584,23 @@ impl<'de> de::Deserializer<'de> for Reader<'_> {
                 let (key, item) = table.iter().next().expect("the block has one key");
                 Variant::Block(key, self.child(item, key))
             }
-            _ => return Err(self.wrong(&expected)),
+            data => {
+                let named = type_names(data).iter().find_map(|kind| {
+                    variants
+                        .iter()
+                        .find(|variant| variant.eq_ignore_ascii_case(kind))
+                });
+                match named {
+                    Some(variant) => Variant::Typed(
+                        variant,
+                        Reader {
+                            item: self.item,
+                            path: self.path.clone(),
+                        },
+                    ),
+                    None => return Err(self.no_variant(&expected, data)),
+                }
+            }
         };
         visitor
             .visit_enum(Enum {
@@ -808,6 +843,25 @@ impl<'de> MapAccess<'de> for Numbers {
 enum Variant<'a> {
     Choice(&'a str),
     Block(&'a str, Reader<'a>),
+    /// A value read into the variant named after its type.
+    Typed(&'static str, Reader<'a>),
+}
+
+/// The variant names a value's type answers to, best first.
+fn type_names(data: &Data) -> &'static [&'static str] {
+    match data {
+        Data::Value(Value::String(_)) => &["string"],
+        Data::Value(Value::Integer(_)) => &["integer", "float"],
+        Data::Value(Value::Float(_)) => &["float"],
+        Data::Value(Value::Boolean(_)) => &["boolean"],
+        Data::Value(Value::Duration(_)) => &["duration"],
+        Data::Value(Value::Size(_)) => &["size"],
+        Data::Value(Value::Percent(_)) => &["percent"],
+        Data::Value(Value::Color(_)) => &["color"],
+        Data::List(_) => &["list"],
+        Data::Block(_) => &["block"],
+        Data::Value(Value::Choice(_)) | Data::Labeled(_) => &[],
+    }
 }
 
 struct Enum<'r, 'a> {
@@ -825,6 +879,7 @@ impl<'de, 'r, 'a> EnumAccess<'de> for Enum<'r, 'a> {
     ) -> Result<(V::Value, Self::Variant), Problem> {
         let name = match &self.choice {
             Variant::Choice(name) | Variant::Block(name, _) => *name,
+            Variant::Typed(name, _) => name,
         };
         let value = seed.deserialize(name.into_deserializer())?;
         Ok((value, self))
@@ -840,12 +895,13 @@ impl<'de> VariantAccess<'de> for Enum<'_, '_> {
             Variant::Block(name, _) => Err(self
                 .reader
                 .wrong(&format!("the choice {name}, with no block"))),
+            Variant::Typed(name, _) => Err(self.reader.wrong(&format!("the choice {name}"))),
         }
     }
 
     fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, Problem> {
         match self.choice {
-            Variant::Block(_, inner) => seed.deserialize(inner),
+            Variant::Block(_, inner) | Variant::Typed(_, inner) => seed.deserialize(inner),
             Variant::Choice(name) => {
                 Err(self.reader.wrong(&format!("a block like {{ {name} ... }}")))
             }
@@ -858,7 +914,9 @@ impl<'de> VariantAccess<'de> for Enum<'_, '_> {
         visitor: V,
     ) -> Result<V::Value, Problem> {
         match self.choice {
-            Variant::Block(_, inner) => de::Deserializer::deserialize_seq(inner, visitor),
+            Variant::Block(_, inner) | Variant::Typed(_, inner) => {
+                de::Deserializer::deserialize_seq(inner, visitor)
+            }
             Variant::Choice(name) => Err(self
                 .reader
                 .wrong(&format!("a block like {{ {name} [...] }}"))),
@@ -871,7 +929,7 @@ impl<'de> VariantAccess<'de> for Enum<'_, '_> {
         visitor: V,
     ) -> Result<V::Value, Problem> {
         match self.choice {
-            Variant::Block(_, inner) => {
+            Variant::Block(_, inner) | Variant::Typed(_, inner) => {
                 de::Deserializer::deserialize_struct(inner, "", fields, visitor)
             }
             Variant::Choice(name) => Err(self

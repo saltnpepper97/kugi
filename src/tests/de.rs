@@ -283,3 +283,47 @@ fn flatten_gets_a_hint_naming_the_cause() {
     let error = read::<Plan>("startup { timeout 0s }").unwrap_err();
     assert!(error.ends_with("| #[serde(flatten)] reads values without their Kugi types, so give this block a field of its own"), "{error}");
 }
+
+// A setting may take a word or a value: the word reads into a unit
+// variant, and any other value into the variant named after its type.
+#[test]
+fn values_read_into_the_variant_named_for_their_type() {
+    #[derive(Debug, Deserialize, PartialEq)]
+    #[serde(rename_all = "kebab-case")]
+    enum Fill {
+        Auto,
+        Color(Color),
+    }
+    #[derive(Debug, Deserialize, PartialEq)]
+    enum Timeout {
+        Never,
+        Duration(Duration),
+        Float(f64),
+    }
+    #[derive(Debug, Deserialize, PartialEq)]
+    #[serde(rename_all = "kebab-case")]
+    struct Settings {
+        a: Fill,
+        b: Fill,
+        c: Timeout,
+        d: Timeout,
+    }
+    let settings: Settings = read("a auto\nb #88c0d0\nc 5m\nd 2").unwrap();
+    assert_eq!(settings.a, Fill::Auto);
+    assert_eq!(
+        settings.b,
+        Fill::Color(Color {
+            red: 0x88,
+            green: 0xc0,
+            blue: 0xd0,
+            alpha: 0xff
+        })
+    );
+    assert_eq!(settings.c, Timeout::Duration(Duration::from_secs(300)));
+    assert_eq!(settings.d, Timeout::Float(2.0));
+    // A type with no variant of its own is refused at its line.
+    assert_eq!(
+        read::<Settings>("a auto\nb 5m\nc never\nd never").unwrap_err(),
+        "bad-value 3: b must be one of auto or color, but it is a duration | an enum takes a duration through a variant named Duration",
+    );
+}
