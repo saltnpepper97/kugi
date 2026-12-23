@@ -56,9 +56,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Kugi has no `+`. `key + [...]` is a `syntax` error whose hint says to
   repeat the key instead when the key is repeatable, and that the list
   can't be added to when it isn't.
-- `-- ` at the start of a line switches off the setting, block or list
+- `! ` at the start of a line switches off the setting, block or list
   item after it, which must end its line. Switching off a block's
-  opening line switches off the whole block.
+  opening line switches off the whole block. `--` is a `syntax` error
+  with a hint that comments start with `//` and `!` switches config off.
 - `::` directives read at the top level: `version`, `schema`, `defines`,
   `include` and `include?`. An unknown one is an `unknown-directive`
   error.

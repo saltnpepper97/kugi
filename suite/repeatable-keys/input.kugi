@@ -3,7 +3,7 @@
 autostart {
   once "rook-shell"
   once ["stasis", "waybar"]
-  -- once "mako"
+  ! once "mako"
   once "stasis"
   always "~/.config/rook/colours.sh"
 }

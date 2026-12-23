@@ -28,7 +28,7 @@ struct Seen {
     labels: BTreeMap<String, Span>,
 }
 
-/// Where an entry sits: whether it carries `--` itself, and whether it is
+/// Where an entry sits: whether it carries `!` itself, and whether it is
 /// inside a block or list that is switched off.
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
@@ -132,7 +132,7 @@ impl Keys {
             Label::new(key_span).with_text("defined again here"),
         )
         .with_related(Label::new(first).with_text("first defined here"))
-        .with_hint("merge them, or switch one off with --");
+        .with_hint("merge them, or switch one off with !");
         if guess && label.is_none() && !place.off && !place.inside_off {
             return Ok(Some(error));
         }

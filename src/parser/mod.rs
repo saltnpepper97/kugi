@@ -722,27 +722,28 @@ impl Parser<'_> {
         }
     }
 
-    /// A `--` mark, which must start its line and have a space after it.
+    /// A `!` mark, which must start its line and have a space after it.
     fn off(&mut self) -> Result<Option<Span>, Error> {
         let Some(mark) = self.peek().filter(|token| token.kind == TokenKind::Off) else {
             return Ok(None);
         };
         let starts_line = self.at == 0 || self.tokens[self.at - 1].kind == TokenKind::Newline;
         if !starts_line {
-            return Err(syntax(mark.span, String::from("-- must start its line"))
+            return Err(syntax(mark.span, String::from("! must start its line"))
                 .with_hint("put what you switch off on a line of its own"));
         }
         if self
             .peek_at(1)
             .is_some_and(|next| next.span.start == mark.span.end)
         {
-            return Err(syntax(mark.span, String::from("-- needs a space after it")));
+            return Err(syntax(mark.span, String::from("! needs a space after it"))
+                .with_hint("write ! suspend, not !suspend"));
         }
         self.at += 1;
         Ok(Some(mark.span))
     }
 
-    /// What `--` switches off must end its line. One comma or comment may
+    /// What `!` switches off must end its line. One comma or comment may
     /// follow it.
     fn check_off_ends_line(&self) -> Result<(), Error> {
         let mut ahead = 0;

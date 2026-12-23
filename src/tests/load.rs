@@ -278,8 +278,8 @@ fn loads_stop_at_the_limits() {
 // the app.
 #[test]
 fn switched_off_includes_are_skipped_and_warnings_are_kept() {
-    let files = main_file("-- :: include \"gone.kugi\"\n:: include \"a.kugi\"")
-        .with("/etc/app/a.kugi", ":: version 1\n-- a 1\n-- a 2");
+    let files = main_file("! :: include \"gone.kugi\"\n:: include \"a.kugi\"")
+        .with("/etc/app/a.kugi", ":: version 1\n! a 1\n! a 2");
     let loaded = loaded(&files, &Options::default());
     assert_eq!(loaded.warnings.len(), 1);
 }

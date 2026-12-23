@@ -47,7 +47,7 @@ fn stasis(name: &str) -> Folder {
         &[
             (
                 "stasis.kugi",
-                ":: version 1\n:: include \"defaults.kugi\"\ndebounce 5s\nprofile \"gaming\" { debounce 1s }\n-- a 1\n-- a 2\n",
+                ":: version 1\n:: include \"defaults.kugi\"\ndebounce 5s\nprofile \"gaming\" { debounce 1s }\n! a 1\n! a 2\n",
             ),
             (
                 "defaults.kugi",

@@ -27,7 +27,7 @@ fn lex_error(text: &str) -> (Error, Position) {
 fn comments_and_newlines_are_kept() {
     use TokenKind::*;
     assert_eq!(
-        lex("// idle\n:: include?\n-- lock-screen {\t}, // off\n"),
+        lex("// idle\n:: include?\n! lock-screen {\t}, // off\n"),
         [
             (Comment, "// idle"),
             (Newline, "\n"),
@@ -35,7 +35,7 @@ fn comments_and_newlines_are_kept() {
             (Word, "include"),
             (Question, "?"),
             (Newline, "\n"),
-            (Off, "--"),
+            (Off, "!"),
             (Word, "lock-screen"),
             (LeftBrace, "{"),
             (RightBrace, "}"),

@@ -39,7 +39,7 @@ pub struct Comments {
 pub struct Statement {
     /// The comments that belong to the statement.
     pub comments: Comments,
-    /// The `--` when the statement is switched off.
+    /// The `!` when the statement is switched off.
     pub off: Option<Span>,
     /// The key being set.
     pub key: Key,
@@ -102,7 +102,7 @@ pub enum Element {
 pub struct Item {
     /// The comments that belong to the item.
     pub comments: Comments,
-    /// The `--` when the item is switched off.
+    /// The `!` when the item is switched off.
     pub off: Option<Span>,
     /// The value.
     pub value: Node,
@@ -113,7 +113,7 @@ pub struct Item {
 pub struct Directive {
     /// The comments that belong to the directive.
     pub comments: Comments,
-    /// The `--` when the directive is switched off.
+    /// The `!` when the directive is switched off.
     pub off: Option<Span>,
     /// Which directive it is.
     pub kind: DirectiveKind,

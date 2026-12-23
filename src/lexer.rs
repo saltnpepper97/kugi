@@ -48,7 +48,7 @@ pub enum TokenKind {
     Question,
     /// `::`, which starts a directive.
     Directive,
-    /// `--`, which switches config off.
+    /// `!`, which switches config off.
     Off,
 }
 
@@ -106,7 +106,7 @@ impl Lexer<'_> {
                 '+' => self.symbol(TokenKind::Plus, 1),
                 '?' => self.symbol(TokenKind::Question, 1),
                 ':' if self.followed_by(':') => self.symbol(TokenKind::Directive, 2),
-                '-' if self.followed_by('-') => self.symbol(TokenKind::Off, 2),
+                '!' => self.symbol(TokenKind::Off, 1),
                 '-' if self.followed_by_digit() => {
                     self.at += 1;
                     self.number(start);
@@ -295,6 +295,9 @@ impl Lexer<'_> {
         match c {
             '=' | ':' => error.with_hint("write the value after its key, like timeout 5m"),
             '#' => error.with_hint("comments start with //"),
+            '-' if self.followed_by('-') => {
+                error.with_hint("comments start with //, and ! switches config off")
+            }
             _ => error,
         }
     }

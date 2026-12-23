@@ -24,7 +24,7 @@ lock-screen {
   command "loginctl lock-session"
 }
 
--- suspend {
+! suspend {
   timeout 30m
   command "systemctl suspend"
 }
@@ -42,7 +42,7 @@ profile "gaming" {
 | Block | `lock-screen { timeout 5m }` |
 | Labeled block | `profile "gaming" { debounce 1s }` |
 | Repeatable setting | `once "rook-shell"` then `once "stasis"` |
-| Switched off | `-- timeout 10m` |
+| Switched off | `! timeout 10m` |
 | Directive | `:: include "conf.d/*.kugi"` |
 
 Values carry their type in how they're written:
