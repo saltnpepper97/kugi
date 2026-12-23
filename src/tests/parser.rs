@@ -89,7 +89,7 @@ fn shape(entries: &[Entry]) -> String {
         };
         let mut text = String::new();
         if statement.off.is_some() {
-            text += "-- ";
+            text += "! ";
         }
         text += &statement.key.name;
         if let Some(label) = &statement.label {
@@ -110,7 +110,7 @@ fn node(kind: &NodeKind) -> String {
                 .iter()
                 .filter_map(|element| match element {
                     Element::Item(item) => {
-                        let off = if item.off.is_some() { "-- " } else { "" };
+                        let off = if item.off.is_some() { "! " } else { "" };
                         Some(format!("{off}{}", node(&item.value.kind)))
                     }
                     Element::Comment(_) => None,
@@ -203,6 +203,18 @@ fn lists_hold_values_on_one_line_or_many() {
     assert_eq!(parse_shape("apps []"), "apps []");
 }
 
+// -- is a comment in Lua and SQL, so Kugi has no --. The hint names
+// both ways people mean it.
+#[test]
+fn double_dash_is_not_kugi() {
+    let (error, _) = parse_err("-- pause idle timers");
+    assert_eq!(error.code(), Code::Syntax);
+    assert_eq!(
+        error.hint(),
+        Some("comments start with //, and ! switches config off")
+    );
+}
+
 // Kugi has no +. The hint says what to do instead, which depends on
 // whether the key may repeat.
 #[test]
@@ -232,9 +244,9 @@ fn plus_is_a_syntax_error() {
 }
 
 // A repeatable key may repeat in its block, named by its path of keys
-// with labels left out. It can't be labeled or hold a block.
+// with labels left out. It can't be labeled.
 #[test]
-fn repeatable_keys_repeat_and_hold_plain_values() {
+fn repeatable_keys_repeat_unlabeled() {
     let repeatable = Repeatable::new(["profile.apps"]);
     let text = "profile \"gaming\" {\n  apps \"steam\"\n  apps [\"lutris\"]\n}";
     assert!(parse_repeating(text, &repeatable).is_ok());
@@ -245,13 +257,14 @@ fn repeatable_keys_repeat_and_hold_plain_values() {
     let labeled = parse_repeating("profile \"g\" { apps \"x\" \"y\" }", &repeatable);
     assert_eq!(labeled.unwrap_err().code(), Code::ShapeChange);
     // Switched off, the same problem is a warning.
-    let off = parse_repeating("profile \"g\" {\n  -- apps { a 1 }\n}", &repeatable).unwrap();
+    let off = parse_repeating("profile \"g\" {\n  ! apps \"x\" \"y\"\n}", &repeatable).unwrap();
     assert_eq!(off.warnings[0].code(), Code::ShapeChange);
 }
 
 // Tools that don't know the app guess: a plain key written twice is a
-// warning, and the parser reports it as repeatable. A repeated block or
-// label can't be repeatable, so it stays an error.
+// warning, and the parser reports it as repeatable. A repeated label
+// can't repeat, and a repeated block is usually a mistake, so both stay
+// errors.
 #[test]
 fn guessing_allows_keys_that_could_repeat() {
     let guess = Repeatable {
@@ -285,23 +298,23 @@ fn malformed_lists_are_syntax_errors() {
 // a whole block switched off from its opening line.
 #[test]
 fn double_dash_switches_off_settings_blocks_and_items() {
-    let text = "dpms {\n  timeout 6m\n  -- timeout 10m // later\n}\n\n-- suspend {\n  timeout 30m\n}\napps [\n  \"mpv\",\n  -- \"vlc\",\n]";
+    let text = "dpms {\n  timeout 6m\n  ! timeout 10m // later\n}\n\n! suspend {\n  timeout 30m\n}\napps [\n  \"mpv\",\n  ! \"vlc\",\n]";
     assert_eq!(
         parse_shape(text),
-        r#"dpms {timeout Duration(360000); -- timeout Duration(600000)}; -- suspend {timeout Duration(1800000)}; apps [String("mpv"), -- String("vlc")]"#,
+        r#"dpms {timeout Duration(360000); ! timeout Duration(600000)}; ! suspend {timeout Duration(1800000)}; apps [String("mpv"), ! String("vlc")]"#,
     );
 }
 
 #[test]
-fn double_dash_must_own_its_line() {
+fn the_off_mark_must_own_its_line() {
     assert_errors(
         Code::Syntax,
         &[
-            ("a { -- b 1 }", 1, 5),           // not first on its line
-            ("apps [1, -- 2]", 1, 10),        // not first on its line
-            ("--timeout 5m", 1, 1),           // no space after it
-            ("a {\n  -- b 1, c 2\n}", 2, 11), // does not end its line
-            ("-- a { b 1 } c", 1, 14),        // does not end its line
+            ("a { ! b 1 }", 1, 5),           // not first on its line
+            ("apps [1, ! 2]", 1, 10),        // not first on its line
+            ("!timeout 5m", 1, 1),           // no space after it
+            ("a {\n  ! b 1, c 2\n}", 2, 10), // does not end its line
+            ("! a { b 1 } c", 1, 13),        // does not end its line
         ],
     );
 }
@@ -309,7 +322,7 @@ fn double_dash_must_own_its_line() {
 #[test]
 fn directives_are_read_at_the_top_level() {
     let document = parse_ok(
-        ":: schema \"stasis\" 2\n:: include \"/usr/share/stasis/defaults.kugi\"\n:: include? \"conf.d/*.kugi\"\n-- :: include \"old.kugi\"\n:: defines \"stasis\" 2",
+        ":: schema \"stasis\" 2\n:: include \"/usr/share/stasis/defaults.kugi\"\n:: include? \"conf.d/*.kugi\"\n! :: include \"old.kugi\"\n:: defines \"stasis\" 2",
     );
     let directives: Vec<(bool, String)> = document
         .entries
@@ -386,7 +399,7 @@ fn version_line_rules_are_bad_version_errors() {
         ("debounce 5s\n:: version 1", 1, 1),  // not first
         (":: version 1\n:: version 1", 2, 1), // repeated
         (":: version 2", 1, 1),               // unsupported
-        ("-- :: version 1", 1, 1),            // switched off
+        ("! :: version 1", 1, 1),             // switched off
     ];
     for (text, line, column) in cases {
         let (error, at) = parse_exact_err(text);
@@ -476,7 +489,7 @@ fn duplicate_key_points_at_both_definitions() {
     let (error, _) = parse_err("dpms { }\ndpms { }");
     assert_eq!(error.message(), "dpms is defined twice");
     assert_eq!(error.related().len(), 1);
-    assert_eq!(error.hint(), Some("merge them, or switch one off with --"));
+    assert_eq!(error.hint(), Some("merge them, or switch one off with !"));
 }
 
 #[test]
@@ -504,7 +517,7 @@ fn list_items_share_one_type() {
 // A switched-off setting sits beside a live one without clashing.
 #[test]
 fn switched_off_settings_dont_count() {
-    parse_ok("dpms {\n  timeout 6m\n  -- timeout 10m\n}\napps [\"mpv\"]\n-- apps [\"vlc\"]");
+    parse_ok("dpms {\n  timeout 6m\n  ! timeout 10m\n}\napps [\"mpv\"]\n! apps [\"vlc\"]");
 }
 
 // Problems among switched-off config are warnings, so they never stop a
@@ -512,18 +525,18 @@ fn switched_off_settings_dont_count() {
 #[test]
 fn problems_inside_switched_off_config_are_warnings() {
     let at = |line, column| Position { line, column };
-    assert_eq!(warnings("-- a 1\n-- a 2"), [(Code::DuplicateKey, at(2, 4))],);
+    assert_eq!(warnings("! a 1\n! a 2"), [(Code::DuplicateKey, at(2, 3))],);
     assert_eq!(
-        warnings("-- dpms {\n  timeout 1m\n  timeout 2m\n}"),
+        warnings("! dpms {\n  timeout 1m\n  timeout 2m\n}"),
         [(Code::DuplicateKey, at(3, 3))],
     );
     assert_eq!(
-        warnings("apps [\n  \"mpv\"\n  -- 5\n]\n-- nums [1, \"x\"]"),
-        [(Code::MixedList, at(3, 6)), (Code::MixedList, at(5, 13))],
+        warnings("apps [\n  \"mpv\"\n  ! 5\n]\n! nums [1, \"x\"]"),
+        [(Code::MixedList, at(3, 5)), (Code::MixedList, at(5, 12))],
     );
     assert_eq!(
-        warnings("bind \"q\" close\n-- bind close"),
-        [(Code::MixedLabels, at(2, 4))],
+        warnings("bind \"q\" close\n! bind close"),
+        [(Code::MixedLabels, at(2, 3))],
     );
 }
 
@@ -531,8 +544,8 @@ fn problems_inside_switched_off_config_are_warnings() {
 // must still be valid text so it can be switched back on.
 #[test]
 fn value_mistakes_in_switched_off_config_are_still_errors() {
-    assert_errors(Code::BadUnit, &[("-- timeout 5M", 1, 13)]);
-    assert_errors(Code::Syntax, &[("-- dpms {\n  timeout\n}", 2, 3)]);
+    assert_errors(Code::BadUnit, &[("! timeout 5M", 1, 12)]);
+    assert_errors(Code::Syntax, &[("! dpms {\n  timeout\n}", 2, 3)]);
 }
 
 // The first error in the file is the one reported: a duplicate key is

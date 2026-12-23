@@ -18,7 +18,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-use crate::config::Config;
+use crate::config::{Config, Keys};
 use crate::error::{Code, Error, Label};
 use crate::limits::Limits;
 use crate::parser::parse;
@@ -61,6 +61,10 @@ pub struct Options {
     /// The keys that may be written more than once in a block, each line
     /// adding to one list.
     pub repeatable: Repeatable,
+    /// The keys whose entries a later file replaces whole instead of
+    /// merging key by key, by path with labels left out, like
+    /// `keybinds.bind`. A new value may then change the entry's shape.
+    pub replaced: Vec<String>,
 }
 
 /// A loaded config and what it took to load it.
@@ -275,7 +279,11 @@ impl Loader<'_> {
         for entry in &parsed.document.entries {
             match entry {
                 Entry::Statement(statement) => {
-                    self.config.apply_statement(statement, &self.repeatable)?;
+                    let keys = Keys {
+                        repeatable: &self.repeatable,
+                        replaced: &self.options.replaced,
+                    };
+                    self.config.apply_statement(statement, keys)?;
                 }
                 Entry::Directive(directive) if directive.off.is_none() => {
                     if let DirectiveKind::Include {

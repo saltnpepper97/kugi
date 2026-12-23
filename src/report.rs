@@ -10,7 +10,7 @@
 //! 31 | dpms {
 //!    | ^^^^ defined again here
 //!    |
-//!    = hint: merge them, or switch one off with --
+//!    = hint: merge them, or switch one off with !
 //! ```
 
 use alloc::format;

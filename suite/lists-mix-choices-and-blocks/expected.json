@@ -1,0 +1,3 @@
+{
+  "on-idle": ["lock", { "spawn": "notify-send idle" }, "dpms-off"]
+}

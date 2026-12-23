@@ -1,10 +1,11 @@
 //! Applying a file's settings on top of what earlier files set.
 //!
-//! Blocks merge key by key and labeled entries label by label. Any other
-//! value replaces the earlier one, lists included, except that each line
-//! of a repeatable key adds to its list and an empty list clears it. A
-//! key keeps the position where it first appeared. Switched-off config is
-//! skipped: the app never sees it.
+//! Blocks merge key by key and labeled entries label by label, except
+//! that a key the app replaces whole takes each new value as it stands.
+//! Any other value replaces the earlier one, lists included, except that
+//! each line of a repeatable key adds to its list and an empty list
+//! clears it. A key keeps the position where it first appeared.
+//! Switched-off config is skipped: the app never sees it.
 
 use alloc::format;
 use alloc::string::String;
@@ -17,29 +18,33 @@ use crate::parser::syntax::{Element, Entry, Node, NodeKind, Statement};
 use crate::repeat::path_of;
 use crate::source::Span;
 
-/// Where a statement sits: the keys of the blocks around it, and the
-/// paths of the keys that repeat.
+/// The keys, by path, that merge differently.
+#[derive(Clone, Copy)]
+pub(crate) struct Keys<'a> {
+    /// Keys whose lines add to one list.
+    pub(crate) repeatable: &'a [String],
+    /// Keys whose new values replace earlier ones whole.
+    pub(crate) replaced: &'a [String],
+}
+
+/// Where a statement sits: the keys of the blocks around it.
 #[derive(Clone, Copy)]
 struct At<'a> {
     parents: &'a str,
-    repeatable: &'a [String],
+    keys: Keys<'a>,
 }
 
 impl Config {
-    /// Applies one top-level statement on top of this config. The keys
-    /// at the paths in `repeatable` add to lists instead of replacing.
+    /// Applies one top-level statement on top of this config.
     pub(crate) fn apply_statement(
         &mut self,
         statement: &Statement,
-        repeatable: &[String],
+        keys: Keys<'_>,
     ) -> Result<(), Error> {
         if statement.off.is_some() {
             return Ok(());
         }
-        let at = At {
-            parents: "",
-            repeatable,
-        };
+        let at = At { parents: "", keys };
         apply_statement(&mut self.settings, statement, at)
     }
 }
@@ -62,9 +67,10 @@ fn apply_statement(table: &mut Table, statement: &Statement, at: At<'_>) -> Resu
         parents: &path,
         ..at
     };
-    if statement.label.is_none() && at.repeatable.contains(&path) {
+    if statement.label.is_none() && at.keys.repeatable.contains(&path) {
         return repeat(table, statement, inner);
     }
+    let whole = at.keys.replaced.contains(&path);
     let Some(label) = &statement.label else {
         return match table.get_mut(key) {
             Some(existing) if matches!(existing.data, Data::Labeled(_)) => Err(shape_change(
@@ -73,6 +79,7 @@ fn apply_statement(table: &mut Table, statement: &Statement, at: At<'_>) -> Resu
                 "an unlabeled value",
                 statement.key.span,
             )),
+            Some(existing) if whole => replace(existing, statement, inner),
             Some(existing) => set(existing, statement, key, inner),
             None => {
                 let item = new_item(statement, inner)?;
@@ -100,6 +107,7 @@ fn apply_statement(table: &mut Table, statement: &Statement, at: At<'_>) -> Resu
     };
     let name = format!("{key} {:?}", label.text);
     match group.get_mut(&label.text) {
+        Some(existing) if whole => replace(existing, statement, inner),
         Some(existing) => set(existing, statement, &name, inner),
         None => {
             let item = new_item(statement, inner)?;
@@ -142,28 +150,43 @@ fn repeat(table: &mut Table, statement: &Statement, at: At<'_>) -> Result<(), Er
         items.clear();
     }
     for item in added {
-        let Data::Value(value) = &item.data else {
+        let Some(kind) = item_type(&item.data) else {
             return Err(Error::new(
                 Code::ShapeChange,
-                format!("{key} is repeatable, so its items are plain values"),
+                format!("{key} is repeatable, so its items can't be lists"),
                 Label::new(item.origin),
             )
-            .with_hint("each line of a repeatable key adds plain values to one list"));
+            .with_hint("each line of a repeatable key adds values or blocks to one list"));
         };
-        if let Some(Item {
-            data: Data::Value(first),
-            origin,
-        }) = items.first()
-            && Type::of(first) != Type::of(value)
+        if let Some(first) = items.first()
+            && let Some(first_kind) = item_type(&first.data)
+            && !first_kind.mixes_with(kind)
         {
             return Err(
-                mixed(Type::of(first), *origin, Type::of(value), item.origin).with_hint(
+                mixed(first_kind, first.origin, kind, item.origin).with_hint(
                     "every line of a repeatable key adds to one list, so they share one type",
                 ),
             );
         }
         items.push(item);
     }
+    existing.origin = statement.key.span;
+    Ok(())
+}
+
+/// The type an item of a repeatable key has, or `None` for a list.
+fn item_type(data: &Data) -> Option<Type> {
+    match data {
+        Data::Value(value) => Some(Type::of(value)),
+        Data::Block(_) => Some(Type::Block),
+        Data::List(_) | Data::Labeled(_) => None,
+    }
+}
+
+/// Replaces an earlier item whole, for a key the app replaces whole. Its
+/// shape may change, since nothing of the old value is kept.
+fn replace(existing: &mut Item, statement: &Statement, at: At<'_>) -> Result<(), Error> {
+    existing.data = data(&statement.value, at)?;
     existing.origin = statement.key.span;
     Ok(())
 }

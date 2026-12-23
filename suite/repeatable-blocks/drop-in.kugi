@@ -1,0 +1,4 @@
+:: version 1
+rules {
+  window-rule { app-id ["mpv"], blur false }
+}

@@ -73,7 +73,7 @@ fn layered_error(files: &[&str]) -> Code {
 fn one_file_becomes_one_tree_without_switched_off_config() {
     assert_eq!(
         layered_text(&[
-            "debounce 5s\n-- suspend { timeout 30m }\nlock {\n  timeout 5m\n  -- notify 1\n}\napps [\n  \"mpv\"\n  -- \"vlc\"\n]\nbind \"q\" close\nprofile \"gaming\" { debounce 1s }"
+            "debounce 5s\n! suspend { timeout 30m }\nlock {\n  timeout 5m\n  ! notify 1\n}\napps [\n  \"mpv\"\n  ! \"vlc\"\n]\nbind \"q\" close\nprofile \"gaming\" { debounce 1s }"
         ]),
         r#"debounce: Duration(5000), lock: {timeout: Duration(300000)}, apps: [String("mpv")], bind: <q: Choice("close")>, profile: <gaming: {debounce: Duration(1000)}>"#,
     );

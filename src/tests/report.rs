@@ -36,7 +36,7 @@ fn reports_show_each_place_with_its_line() {
 13 | dpms {
    | ^^^^ defined again here
    |
-   = hint: merge them, or switch one off with --
+   = hint: merge them, or switch one off with !
 ",
     );
     // Neighboring lines need no ...

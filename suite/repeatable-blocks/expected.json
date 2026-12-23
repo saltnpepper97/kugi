@@ -1,0 +1,9 @@
+{
+  "rules": {
+    "window-rule": [
+      { "app-id": ["firefox"], "blur": true },
+      { "title": "Picture-in-Picture", "opacity": 0.9 },
+      { "app-id": ["mpv"], "blur": false }
+    ]
+  }
+}

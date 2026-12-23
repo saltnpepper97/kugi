@@ -28,7 +28,7 @@ struct Seen {
     labels: BTreeMap<String, Span>,
 }
 
-/// Where an entry sits: whether it carries `--` itself, and whether it is
+/// Where an entry sits: whether it carries `!` itself, and whether it is
 /// inside a block or list that is switched off.
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
@@ -132,7 +132,7 @@ impl Keys {
             Label::new(key_span).with_text("defined again here"),
         )
         .with_related(Label::new(first).with_text("first defined here"))
-        .with_hint("merge them, or switch one off with --");
+        .with_hint("merge them, or switch one off with !");
         if guess && label.is_none() && !place.off && !place.inside_off {
             return Ok(Some(error));
         }
@@ -160,7 +160,7 @@ impl ItemTypes {
         warnings: &mut Vec<Error>,
     ) -> Result<(), Error> {
         match self.live {
-            Some((first, first_span)) if first != kind => {
+            Some((first, first_span)) if !first.mixes_with(kind) => {
                 place.report(mixed(first, first_span, kind, span), warnings)
             }
             Some(_) => Ok(()),
@@ -171,7 +171,7 @@ impl ItemTypes {
             None => {
                 self.live = Some((kind, span));
                 for (off_kind, off_span) in self.early_off.drain(..) {
-                    if off_kind != kind {
+                    if !kind.mixes_with(off_kind) {
                         warnings.push(mixed(kind, span, off_kind, off_span).as_warning());
                     }
                 }
@@ -188,7 +188,7 @@ pub(crate) fn mixed(first: Type, first_span: Span, kind: Type, span: Span) -> Er
         Label::new(span).with_text(format!("{} here", kind.singular())),
     )
     .with_related(Label::new(first_span).with_text(format!("{} first", first.singular())))
-    .with_hint("items in a list share one type")
+    .with_hint("items in a list share one type, though choices and blocks may mix")
 }
 
 /// The type of a list item, for the one-type rule.
@@ -219,6 +219,16 @@ impl Type {
             Value::Percent(_) => Type::Percent,
             Value::Color(_) => Type::Color,
         }
+    }
+
+    /// Whether items of these types may share a list. Choices and blocks
+    /// mix, so a list can hold actions like `[lock, { spawn "foot" }]`.
+    pub(crate) fn mixes_with(self, other: Type) -> bool {
+        self == other
+            || matches!(
+                (self, other),
+                (Type::Choice, Type::Block) | (Type::Block, Type::Choice)
+            )
     }
 
     fn singular(self) -> &'static str {

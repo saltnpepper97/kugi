@@ -24,7 +24,7 @@ lock-screen {
   command "loginctl lock-session"
 }
 
--- suspend {
+! suspend {
   timeout 30m
   command "systemctl suspend"
 }
@@ -42,7 +42,7 @@ profile "gaming" {
 | Block | `lock-screen { timeout 5m }` |
 | Labeled block | `profile "gaming" { debounce 1s }` |
 | Repeatable setting | `once "rook-shell"` then `once "stasis"` |
-| Switched off | `-- timeout 10m` |
+| Switched off | `! timeout 10m` |
 | Directive | `:: include "conf.d/*.kugi"` |
 
 Values carry their type in how they're written:
@@ -71,10 +71,14 @@ debounce 5s
 :: include? "conf.d/*.kugi"
 ```
 
-An app can let some keys repeat. Each line adds to one list, so a
-drop-in adds to a list by writing the key again, like
+An app can let some keys repeat. Each line adds a value or a block to
+one list, so a drop-in adds to a list by writing the key again, like
 `inhibit-apps "zoom"`. An empty list clears everything before it. Every
 other key may be written once per block.
+
+An app can also say that later files replace some entries whole, like
+key bindings, so `bind "Mod+q" close` replaces
+`bind "Mod+q" { spawn "foot" }` instead of merging into it.
 
 ## Rust
 
@@ -113,6 +117,7 @@ Name the keys that may repeat when loading:
 ```rust
 let options = kugi::Options {
     repeatable: kugi::Repeatable::new(["autostart.once", "inhibit-apps"]),
+    replaced: vec![String::from("keybinds.bind")],
     ..kugi::Options::from_env()
 };
 let settings: Settings = kugi::from_file_with("/etc/rook/rook.kugi", &options)?;
@@ -141,7 +146,8 @@ error[bad-unit]: unknown duration unit M
 
 The command doesn't know which keys an app lets repeat. Name them with
 `--repeat autostart.once`, or it guesses: a plain key written twice is a
-warning, and reads as a list.
+warning, and reads as a list. Name keys replaced whole with
+`--replace keybinds.bind`.
 
 ## License
 

@@ -1,0 +1,6 @@
+:: version 1
+keybinds {
+  bind "Mod+Return" { exec "kitty" }
+  bind "Mod+q" { spawn "kill-it" }
+  bind "Mod+f" maximize
+}

@@ -145,7 +145,7 @@ impl Writer<'_> {
     fn statement(&self, statement: &Statement, depth: usize) -> String {
         let mut head = String::new();
         if statement.off.is_some() {
-            head.push_str("-- ");
+            head.push_str("! ");
         }
         head.push_str(self.source(statement.key.span));
         if let Some(label) = &statement.label {
@@ -274,7 +274,7 @@ impl Writer<'_> {
                     self.comments_before(&item.comments, depth);
                     let mut line = String::new();
                     if item.off.is_some() {
-                        line.push_str("-- ");
+                        line.push_str("! ");
                     }
                     let used = depth * INDENT.len() + line.len();
                     line.push_str(&self.value(&item.value, depth, used));
@@ -324,7 +324,7 @@ impl Writer<'_> {
     fn directive(&self, directive: &Directive) -> String {
         let mut text = String::new();
         if directive.off.is_some() {
-            text.push_str("-- ");
+            text.push_str("! ");
         }
         let span = directive.span;
         let words = self
