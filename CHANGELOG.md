@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 ### Added
 
 - Errors carry one of the spec's fixed codes, such as `duplicate-key`,
@@ -187,3 +189,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep their text, so a file means the same after formatting, and
   formatting twice gives the same file as once. A block or list keeps
   the form it was written in unless one line passes 100 characters.
+
+[Unreleased]: https://github.com/saltnpepper97/kugi/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/saltnpepper97/kugi/releases/tag/v0.1.0
