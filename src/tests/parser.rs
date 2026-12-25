@@ -2,8 +2,9 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::syntax::{DirectiveKind, Document, Element, Entry, NodeKind};
-use crate::{Code, Error, Limits, Parsed, Position, Repeatable, Sources, parse};
+use crate::parser::syntax::{DirectiveKind, Document, Element, Entry, NodeKind};
+use crate::parser::{Parsed, parse};
+use crate::{Code, Error, Limits, Position, Repeatable, Sources};
 
 /// The version line the helpers write above each test's text. Lines in
 /// expected positions count from the text given, not from this line.
@@ -413,7 +414,7 @@ fn version_line_rules_are_bad_version_errors() {
 /// Each entry's comments as text: `before | name | after` for owned
 /// comments, and `alone: text` for comments that stand alone.
 fn ownership(text: &str, entries: &[Entry]) -> Vec<String> {
-    use crate::syntax::Comments;
+    use crate::parser::syntax::Comments;
     let slice = |span: crate::Span| &text[span.start..span.end];
     let owned = |comments: &Comments, name: &str| {
         let before: Vec<&str> = comments.before.iter().map(|&span| slice(span)).collect();

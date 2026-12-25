@@ -1,7 +1,8 @@
 use alloc::string::String;
 
+use crate::lexer::tokenize;
 use crate::value::read;
-use crate::{Code, Error, Position, Sources, Value, tokenize};
+use crate::{Code, Error, Position, Sources, Value};
 
 /// Reads the first token of `text` as a value.
 fn value(text: &str) -> Result<Value, (Error, Position)> {

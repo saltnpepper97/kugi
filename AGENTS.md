@@ -1,9 +1,11 @@
 # Working in Kugi
 
-**Early development.** Kugi has not had its initial release. Check the box
-when it ships.
+- [x] Initial release
 
-- [ ] Initial release
+## Releases
+
+A release is a git tag, like v0.1.0, on main. Kugi isn't published to
+crates.io or as GitHub releases: apps depend on it by git tag.
 
 ## Scope
 

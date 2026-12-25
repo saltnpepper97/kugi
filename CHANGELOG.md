@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
 ### Added
 
 - Errors carry one of the spec's fixed codes, such as `duplicate-key`,
@@ -45,9 +47,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   negative and may be over 100.
 - Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
   unless alpha is written.
-- Files parse into a syntax tree. A setting is a key, a space and its
-  value, and top-level settings go one per line. `+5` gets a hint that
-  numbers have no leading `+`.
+- A setting is a key, a space and its value, and top-level settings go
+  one per line. `+5` gets a hint that numbers have no leading `+`.
 - Blocks hold settings separated by commas or new lines, with one
   trailing comma allowed, and mean the same on one line or many. A
   quoted string after a key is a label when a value follows it on the
@@ -187,3 +188,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep their text, so a file means the same after formatting, and
   formatting twice gives the same file as once. A block or list keeps
   the form it was written in unless one line passes 100 characters.
+
+[Unreleased]: https://github.com/saltnpepper97/kugi/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/saltnpepper97/kugi/releases/tag/v0.1.0

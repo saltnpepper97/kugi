@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
 
-use crate::{Code, Error, Position, Sources, TokenKind, tokenize};
+use crate::lexer::{TokenKind, tokenize};
+use crate::{Code, Error, Position, Sources};
 
 /// Each token's kind and the exact text it covers.
 fn lex(text: &str) -> Vec<(TokenKind, &str)> {
