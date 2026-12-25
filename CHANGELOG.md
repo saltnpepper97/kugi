@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Changed
+
+- Kugi is on crates.io. Depend on `kugi = "0.1"`, and install the
+  command with `cargo install kugi-cli`.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added
@@ -189,5 +196,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   formatting twice gives the same file as once. A block or list keeps
   the form it was written in unless one line passes 100 characters.
 
-[Unreleased]: https://github.com/saltnpepper97/kugi/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/saltnpepper97/kugi/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/saltnpepper97/kugi/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/saltnpepper97/kugi/releases/tag/v0.1.0

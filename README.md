@@ -47,7 +47,7 @@ The [spec](docs/spec.md) covers every rule.
 
 ```toml
 [dependencies]
-kugi = { git = "https://github.com/saltnpepper97/kugi", tag = "v0.1.0", features = ["serde"] }
+kugi = { version = "0.1", features = ["serde"] }
 ```
 
 ```rust
@@ -79,7 +79,7 @@ The core has no required dependencies and parses in `no_std` with
 ## Command line
 
 ```sh
-cargo install --git https://github.com/saltnpepper97/kugi --tag v0.1.0 kugi-cli
+cargo install kugi-cli
 ```
 
 ```text
