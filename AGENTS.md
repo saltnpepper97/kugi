@@ -4,8 +4,9 @@
 
 ## Releases
 
-A release is a git tag, like v0.1.0, on main. Kugi isn't published to
-crates.io or as GitHub releases: apps depend on it by git tag.
+A release is a git tag on main, like v0.1.1, and both crates published to
+crates.io from that commit: kugi first, then kugi-cli. There are no GitHub
+releases.
 
 ## Scope
 
