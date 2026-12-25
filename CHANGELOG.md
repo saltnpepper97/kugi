@@ -47,9 +47,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   negative and may be over 100.
 - Colors read as `#rrggbb` or `#rrggbbaa` in either case, and are opaque
   unless alpha is written.
-- Files parse into a syntax tree. A setting is a key, a space and its
-  value, and top-level settings go one per line. `+5` gets a hint that
-  numbers have no leading `+`.
+- A setting is a key, a space and its value, and top-level settings go
+  one per line. `+5` gets a hint that numbers have no leading `+`.
 - Blocks hold settings separated by commas or new lines, with one
   trailing comma allowed, and mean the same on one line or many. A
   quoted string after a key is a label when a value follows it on the
