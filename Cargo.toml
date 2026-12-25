@@ -27,6 +27,9 @@ keywords = ["config", "configuration", "parser", "no-std"]
 categories = ["config", "parser-implementations", "no-std"]
 include = ["/src/**", "/LICENSE", "/README.md", "/CHANGELOG.md"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 
