@@ -4,6 +4,10 @@ description = "The kugi command: check, format and query Kugi config files"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme = "../README.md"
+keywords = ["config", "configuration", "formatter", "cli"]
+categories = ["config", "command-line-utilities"]
 
 [[bin]]
 name = "kugi"

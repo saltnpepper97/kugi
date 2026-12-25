@@ -6,6 +6,7 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/saltnpepper97/kugi"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -20,6 +21,7 @@ description = "A small, strict config language for system software"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 readme = "README.md"
 keywords = ["config", "configuration", "parser", "no-std"]
 categories = ["config", "parser-implementations", "no-std"]
